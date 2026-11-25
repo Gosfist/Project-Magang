@@ -1,4 +1,4 @@
-import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, ParseIntPipe, Query, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../../auth/jwt-auth.guard.js';
 import type { AuthRequest } from '../../auth/jwt-auth.guard.js';
 
@@ -19,7 +19,8 @@ export class FinanceInvoicesController {
 
   @Get('invoices')
   @Roles('finance')
-  invoices(@Query('search') search = '', @Query('status') status = '') {
-    return this.deposits.invoiceOverview(search.trim(), status);
+  invoices(@Query('search') search = '', @Query('status') status = '',
+    @Query('page', new ParseIntPipe({ optional: true })) page = 1) {
+    return this.deposits.invoiceOverview(search.trim(), status, page);
   }
 }

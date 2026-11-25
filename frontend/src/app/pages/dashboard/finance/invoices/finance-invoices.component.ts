@@ -4,6 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { LucideSearch } from '@lucide/angular';
 import { ApiService } from '../../../../core/services/api.service';
 import { latestRequest } from '../../../../core/services/latest-request';
+import { PaginationComponent } from '../../../../shared/components/pagination/pagination.component';
+import { PageMeta } from '../../../../shared/models/types';
 
 type InvoiceRow = {
   id: string;
@@ -22,7 +24,7 @@ type InvoiceRow = {
   host: { class: 'workspace-page' },
   selector: 'app-finance-invoices',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideSearch],
+  imports: [CommonModule, FormsModule, LucideSearch, PaginationComponent],
   templateUrl: './finance-invoices.component.html',
 })
 export class FinanceInvoicesComponent implements OnInit {
@@ -31,20 +33,25 @@ export class FinanceInvoicesComponent implements OnInit {
 
   loading = signal(true);
   rows = signal<InvoiceRow[]>([]);
+  meta = signal<PageMeta>({ currentPage: 1, lastPage: 1, perPage: 10, total: 0 });
   search = '';
   status = '';
   error = signal('');
 
   ngOnInit(): void { this.load(); }
 
-  load(): void {
+  load(page = 1): void {
     this.loading.set(true);
     this.error.set('');
-    const params = new URLSearchParams();
+    const params = new URLSearchParams({ page: String(page) });
     if (this.search.trim()) params.set('search', this.search.trim());
     if (this.status) params.set('status', this.status);
-    this.api.get<{ data: InvoiceRow[] }>(`/finance/deposits/invoices?${params}`).pipe(this.latestLoad).subscribe({
-      next: (response) => { this.rows.set(response.data); this.loading.set(false); },
+    this.api.get<{ data: InvoiceRow[]; meta: PageMeta }>(`/finance/deposits/invoices?${params}`).pipe(this.latestLoad).subscribe({
+      next: (response) => {
+        this.rows.set(response.data);
+        this.meta.set(response.meta);
+        this.loading.set(false);
+      },
       error: (err) => { this.error.set(err.message || 'Gagal memuat tagihan.'); this.loading.set(false); },
     });
   }

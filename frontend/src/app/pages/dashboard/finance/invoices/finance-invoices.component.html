@@ -43,7 +43,7 @@
       <tbody>
         @for (row of rows(); track row.id) {
           <tr>
-            <td>{{ $index + 1 }}</td>
+            <td>{{ (meta().currentPage - 1) * meta().perPage + $index + 1 }}</td>
             <td>{{ row.customerNumber.padStart(6, "0") }}</td>
             <td>{{ row.customerName }}</td>
             <td>{{ collectorNames(row) }}</td>
@@ -82,6 +82,9 @@
       </tbody>
     </table>
   </div>
+  @if (meta().lastPage > 1 && !loading() && !error()) {
+    <app-pagination [meta]="meta()" (pageChange)="load($event)"></app-pagination>
+  }
   @if (error()) {
     <p class="text-sm text-red-600">{{ error() }}</p>
   }

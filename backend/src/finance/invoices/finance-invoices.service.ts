@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { serialize } from '../../common/serialize.js';
+import { pageMeta, serialize } from '../../common/serialize.js';
 import { customerSearch } from '../../common/customer-search.js';
 
 @Injectable()
@@ -72,37 +72,62 @@ export class FinanceInvoicesService {
     });
   }
 
-  async invoiceOverview(search = '', status = '') {
-    const where: Prisma.PppoeAccountWhereInput = customerSearch(search);
+  async invoiceOverview(search = '', status = '', page = 1) {
+    const perPage = 10;
+    const query = search.trim();
+    const customerNumber = /^\d{1,18}$/.test(query)
+      ? Prisma.sql`OR a.customer_number = ${BigInt(query)}`
+      : Prisma.empty;
+    const conditions: Prisma.Sql[] = [Prisma.sql`1 = 1`];
+    if (query) conditions.push(Prisma.sql`(a.customer_name LIKE ${`%${query}%`} ${customerNumber})`);
 
-    const accounts = await this.prisma.pppoeAccount.findMany({
-      where,
-      include: {
-        area: {
-          select: {
-            id: true,
-            name: true,
-            collectors: { select: { user: { select: { id: true, name: true } } } },
+    // Match the latest non-cancelled invoice, even if an older invoice has the requested status.
+    const latestStatus = Prisma.sql`(
+      SELECT i.status FROM invoices i
+      WHERE i.pppoe_account_id = a.id AND i.status <> 'CANCELLED'
+      ORDER BY i.due_date DESC, i.id DESC LIMIT 1
+    )`;
+    if (status === 'ISOLATED') conditions.push(Prisma.sql`a.is_active = FALSE`);
+    else if (status === 'NO_INVOICE') conditions.push(Prisma.sql`${latestStatus} IS NULL`);
+    else if (status) conditions.push(Prisma.sql`${latestStatus} = ${status}`);
+    const matching = Prisma.sql`FROM daftar_pelanggan a WHERE ${Prisma.join(conditions, ' AND ')}`;
+
+    const { accounts, meta } = await this.prisma.$transaction(async tx => {
+      const [{ total }] = await tx.$queryRaw<{ total: bigint }[]>`SELECT COUNT(*) AS total ${matching}`;
+      const currentPage = Math.max(1, Math.min(page, Math.ceil(Number(total) / perPage)));
+      const offset = (currentPage - 1) * perPage;
+      const ids = await tx.$queryRaw<{ id: bigint }[]>`
+        SELECT a.id ${matching} ORDER BY a.customer_name ASC, a.id ASC LIMIT ${perPage} OFFSET ${offset}
+      `;
+      const accounts = await tx.pppoeAccount.findMany({
+        where: { id: { in: ids.map(row => row.id) } },
+        include: {
+          area: {
+            select: {
+              id: true,
+              name: true,
+              collectors: { select: { user: { select: { id: true, name: true } } } },
+            },
           },
-        },
-        package: { select: { name: true } },
-        invoices: {
-          where: { status: { not: 'CANCELLED' } },
-          orderBy: [{ dueDate: 'desc' }, { id: 'desc' }],
-          take: 1,
-          select: {
-            id: true, invoiceNumber: true, amount: true, dueDate: true, status: true, paidAt: true,
-            deposits: {
-              where: { status: 'ACCEPTED', acceptedAt: { not: null } },
-              orderBy: [{ acceptedAt: 'desc' }, { id: 'desc' }],
-              take: 1,
-              select: { acceptedAt: true },
+          package: { select: { name: true } },
+          invoices: {
+            where: { status: { not: 'CANCELLED' } },
+            orderBy: [{ dueDate: 'desc' }, { id: 'desc' }],
+            take: 1,
+            select: {
+              id: true, invoiceNumber: true, amount: true, dueDate: true, status: true, paidAt: true,
+              deposits: {
+                where: { status: 'ACCEPTED', acceptedAt: { not: null } },
+                orderBy: [{ acceptedAt: 'desc' }, { id: 'desc' }],
+                take: 1,
+                select: { acceptedAt: true },
+              },
             },
           },
         },
-      },
-      orderBy: { customerName: 'asc' },
-      take: 1000,
+        orderBy: [{ customerName: 'asc' }, { id: 'asc' }],
+      });
+      return { accounts, meta: pageMeta(currentPage, perPage, Number(total)) };
     });
 
     const data = accounts.map((account) => {
@@ -127,13 +152,8 @@ export class FinanceInvoicesService {
           acceptedAt: invoice.deposits[0]?.acceptedAt ?? null,
         } : null,
       };
-    }).filter((row) => {
-      if (!status) return true;
-      if (status === 'ISOLATED') return !row.isActive;
-      if (status === 'NO_INVOICE') return !row.invoice;
-      return row.invoice?.status === status;
     });
 
-    return serialize({ data });
+    return serialize({ data, meta });
   }
 }
