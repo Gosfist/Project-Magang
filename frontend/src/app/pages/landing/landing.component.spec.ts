@@ -34,6 +34,37 @@ describe('Landing pricing cards', () => {
     expect(cards.filter(card => card.textContent?.includes('Paling Populer')).length).toBe(1);
   });
 
+  it('switches the fixed header from transparent to solid on scroll and restores it at the top', () => {
+    const scrollY = spyOnProperty(window, 'scrollY', 'get').and.returnValue(0);
+    const { fixture, element } = setup();
+    const header = element.querySelector<HTMLElement>('.landing-header')!;
+    expect(getComputedStyle(header).position).toBe('fixed');
+    expect(header.classList.contains('is-scrolled')).toBeFalse();
+    scrollY.and.returnValue(1000);
+    window.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+    expect(header.classList.contains('is-scrolled')).toBeTrue();
+    expect(header.getBoundingClientRect().top).toBe(0);
+    scrollY.and.returnValue(0);
+    window.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+    expect(header.classList.contains('is-scrolled')).toBeFalse();
+  });
+
+  it('initializes a solid header when the page is already scrolled', () => {
+    spyOnProperty(window, 'scrollY', 'get').and.returnValue(300);
+    const { element } = setup();
+    expect(element.querySelector('.landing-header')?.classList.contains('is-scrolled')).toBeTrue();
+  });
+
+  it('renders the requested advantages below their introduction', () => {
+    const { element } = setup();
+    expect(element.querySelector('#benefits-heading')?.textContent).toContain('Kenapa harus UNZANET?');
+    expect([...element.querySelectorAll('.benefit-item h3')].map(title => title.textContent?.trim()))
+      .toEqual(['Harga Flat', 'Layanan 24 Jam', 'Internet Stabil']);
+    expect(element.querySelector('.benefits-description')?.textContent).toContain('harga terjangkau');
+  });
+
   it('opens all mobile links and closes the menu after selecting a section', () => {
     const { fixture, element } = setup();
     const toggle = element.querySelector<HTMLButtonElement>('[aria-controls="mobile-navigation"]')!;
@@ -44,10 +75,11 @@ describe('Landing pricing cards', () => {
     fixture.detectChanges();
     expect(menu.hidden).toBeFalse();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(element.querySelector('.landing-header')?.classList.contains('is-scrolled')).toBeTrue();
     const links = [...menu.querySelectorAll('a')];
     expect(links.map(link => [link.textContent?.trim(), link.getAttribute('href')])).toEqual([
       ['Beranda', '#beranda'], ['Tentang Kami', '#tentang-kami'],
-      ['Layanan', '#layanan'], ['Kontak', '#kontak'],
+      ['Layanan', '#layanan'], ['Hubungi Kami', 'https://wa.me/6283110361634'],
     ]);
     links[2].addEventListener('click', event => event.preventDefault());
     links[2].click();
@@ -95,6 +127,16 @@ describe('Landing pricing cards', () => {
         expect(rectangles[columns - 1].top).toBe(rectangles[0].top);
         expect(rectangles[columns].top).toBeGreaterThan(rectangles[0].bottom);
         expect(rectangles[columns].left).toBeCloseTo(rectangles[0].left, 0);
+        const intro = frameDocument.querySelector<HTMLElement>('.benefits-intro')!.getBoundingClientRect();
+        const benefits = [...frameDocument.querySelectorAll<HTMLElement>('.benefit-item')].map(card => card.getBoundingClientRect());
+        expect(benefits[0].top).toBeGreaterThan(intro.bottom);
+        if (width >= 768) {
+          expect(benefits[2].top).toBe(benefits[0].top);
+          expect(benefits[2].left).toBeGreaterThan(benefits[1].left);
+        } else {
+          expect(benefits[1].top).toBeGreaterThan(benefits[0].bottom);
+          expect(benefits[2].top).toBeGreaterThan(benefits[1].bottom);
+        }
       } finally {
         frame.remove();
       }

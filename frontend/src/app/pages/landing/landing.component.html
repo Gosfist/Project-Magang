@@ -2,12 +2,13 @@
   <a href="#beranda" class="skip-link">Lewati ke konten utama</a>
   <!-- Navbar -->
   <nav
-    class="fixed top-0 z-50 w-full border-b border-blue-100 bg-white"
+    class="landing-header fixed top-0 z-50 w-full"
+    [class.is-scrolled]="headerScrolled() || mobileMenuOpen()"
     aria-label="Navigasi utama"
     (keydown.escape)="mobileMenuOpen.set(false)"
   >
     <div
-      class="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8"
+      class="header-inner mx-auto flex max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8"
     >
       <a href="#beranda" class="flex items-center gap-3" (click)="mobileMenuOpen.set(false)">
         <img src="logo.png" alt="Logo PT UNZANET" class="h-11 w-auto" />
@@ -17,14 +18,15 @@
         @for (item of navLinks; track item[1]) {
           <a
             [href]="'#' + item[1]"
-            class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-blue-50 hover:text-blue-700"
+            class="header-link rounded-lg px-4 py-3 text-sm font-medium"
             >{{ item[0] }}</a
           >
         }
+        <a [href]="whatsappUrl" class="header-contact ml-4">Hubungi Kami</a>
       </div>
       <button
         type="button"
-        class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-700 hover:bg-blue-50 md:hidden"
+        class="header-toggle inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-lg md:hidden"
         aria-controls="mobile-navigation"
         [attr.aria-expanded]="mobileMenuOpen()"
         [attr.aria-label]="mobileMenuOpen() ? 'Tutup menu navigasi' : 'Buka menu navigasi'"
@@ -39,7 +41,7 @@
         </svg>
       </button>
     </div>
-    <div id="mobile-navigation" class="border-t border-blue-100 px-4 py-3 md:hidden" [hidden]="!mobileMenuOpen()">
+    <div id="mobile-navigation" class="mobile-navigation border-t border-blue-100 px-4 py-3 md:hidden" [hidden]="!mobileMenuOpen()">
       @for (item of navLinks; track item[1]) {
         <a
           [href]="'#' + item[1]"
@@ -47,25 +49,27 @@
           (click)="mobileMenuOpen.set(false)"
         >{{ item[0] }}</a>
       }
+      <a [href]="whatsappUrl" class="header-contact mt-2 w-full" (click)="mobileMenuOpen.set(false)">Hubungi Kami</a>
     </div>
   </nav>
 
   <!-- Main -->
-  <main class="pt-16">
+  <main>
     <!-- Hero -->
     <section
       id="beranda"
-      class="relative isolate flex min-h-[620px] items-center overflow-hidden bg-slate-950 text-white scroll-mt-16"
+      class="landing-hero relative isolate flex items-center overflow-hidden bg-slate-950 text-white"
     >
       <img
         src="landing-background.jpeg"
         alt="Jaringan fiber optik PT UNZANET"
-        class="absolute inset-0 -z-20 h-full w-full object-fill"
+        class="absolute inset-0 -z-20 h-full w-full object-cover"
+        fetchpriority="high"
       />
       <div
         class="absolute inset-0 -z-10 bg-gradient-to-r from-slate-950/95 via-slate-950/75 to-slate-950/20"
       ></div>
-      <div class="mx-auto w-full max-w-7xl px-4 py-24 sm:px-6 lg:px-8">
+      <div class="hero-content mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
         <div class="max-w-3xl">
           <p
             class="mb-5 text-sm font-semibold uppercase tracking-[.24em] text-cyan-300"
@@ -89,7 +93,7 @@
               >Lihat Paket</a
             >
             <a
-              href="#kontak"
+              [href]="whatsappUrl"
               class="rounded-lg border border-white/50 bg-white/10 px-7 py-3.5 font-semibold backdrop-blur-sm hover:bg-white/20"
               >Hubungi Kami</a
             >
@@ -98,38 +102,43 @@
       </div>
     </section>
 
-    <!-- Tentang Kami -->
-    <section id="tentang-kami" class="scroll-mt-16 py-20">
-      <div
-        class="mx-auto grid max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-[.9fr_1.1fr] lg:px-8"
-      >
-        <div>
+    <!-- Keunggulan -->
+    <section id="tentang-kami" class="benefits-section" aria-labelledby="benefits-heading">
+      <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div class="benefits-intro">
+          <div>
           <p
             class="mb-3 text-sm font-semibold uppercase tracking-[.2em] text-blue-600"
           >
-            Tentang Kami
+            Keunggulan
           </p>
-          <h2 class="mb-5 text-3xl font-bold sm:text-4xl">
-            Lebih dekat dengan kebutuhan koneksi Anda
+          <h2 id="benefits-heading" class="text-3xl sm:text-4xl">
+            Kenapa harus UNZANET?
           </h2>
-          <p class="leading-relaxed text-slate-600">
-            PT UNZANET menghadirkan jaringan fiber optik yang cepat, stabil, dan
-            terjangkau. Infrastruktur modern serta dukungan teknis profesional
-            kami siap menunjang aktivitas digital sehari-hari.
+          </div>
+          <p class="benefits-description text-slate-600">
+            Nikmati internet fiber optik dengan harga terjangkau dan kecepatan
+            yang stabil bersama PT UNZANET. Dukungan layanan 24 jam kami siap
+            membantu kebutuhan koneksi Anda setiap hari.
           </p>
         </div>
-        <div class="benefit-list grid gap-5 sm:grid-cols-3">
+        <div class="benefit-list">
           @for (benefit of benefits; track benefit[0]) {
             <article
               class="benefit-item"
             >
               <span
-                class="mb-4 flex h-8 w-8 items-center text-blue-700"
+                class="benefit-icon"
+                aria-hidden="true"
               >
-                <svg lucideCheck [size]="24"></svg>
+                @switch (benefit[0]) {
+                  @case ('Harga Flat') { <svg lucideWallet [size]="24"></svg> }
+                  @case ('Layanan 24 Jam') { <svg lucideHeadset [size]="24"></svg> }
+                  @default { <svg lucideWifi [size]="24"></svg> }
+                }
               </span>
               <h3 class="mb-2 text-lg font-bold">{{ benefit[0] }}</h3>
-              <p class="text-sm leading-relaxed text-slate-600">
+              <p class="text-base leading-relaxed text-slate-600">
                 {{ benefit[1] }}
               </p>
             </article>
@@ -141,7 +150,7 @@
     <!-- Layanan -->
     <section id="layanan" class="scroll-mt-16 bg-slate-50 py-20">
       <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="mb-12 max-w-2xl">
+        <div class="mx-auto mb-12 max-w-2xl text-center">
           <p
             class="mb-3 text-sm font-semibold uppercase tracking-[.2em] text-blue-600"
           >
@@ -177,12 +186,12 @@
                 >
                   @if (pkg.isPopular) {
                     <span
-                      class="absolute -top-3 left-7 rounded-sm bg-blue-700 px-4 py-1 text-xs font-bold uppercase tracking-wider text-white"
+                      class="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-sm bg-blue-700 px-4 py-1 text-xs font-bold uppercase tracking-wider text-white"
                       >Paling Populer</span
                     >
                   }
-                  <h3 class="break-words text-xl font-bold">{{ pkg.title || pkg.name }}</h3>
-                  <div class="my-7">
+                  <h3 class="break-words text-center text-xl font-bold">{{ pkg.title || pkg.name }}</h3>
+                  <div class="my-7 text-center">
                     <span class="font-semibold">Rp </span>
                     <span class="package-price text-4xl font-semibold">{{ formatPrice(pkg.price) }}</span>
                     <span class="text-sm text-slate-500"> /bulan</span>
@@ -202,7 +211,7 @@
                     </div>
                   </dl>
                   <a
-                    href="#kontak"
+                    [href]="whatsappUrl"
                     [class]="
                       'mt-auto rounded-lg px-5 py-3 text-center text-sm font-semibold ' +
                       (pkg.isPopular
@@ -222,13 +231,13 @@
     <!-- Kontak -->
     <section id="kontak" class="scroll-mt-16 bg-slate-950 py-20 text-white">
       <div
-        class="mx-auto grid max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-[1fr_auto] lg:px-8"
+        class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8"
       >
         <div>
           <p
             class="mb-3 text-sm font-semibold uppercase tracking-[.2em] text-cyan-300"
           >
-            Kontak Kami
+            Hubungi Kami
           </p>
           <h2 class="mb-4 text-3xl font-bold sm:text-4xl">
             Mari cek koneksi untuk lokasi Anda.
@@ -238,37 +247,45 @@
             memilih paket yang paling sesuai.
           </p>
         </div>
-        <div class="flex flex-col gap-3">
-          <a
-            href="https://wa.me/6281234567890"
-            class="rounded-md bg-cyan-400 px-7 py-3.5 text-center font-semibold text-slate-950"
-            >Hubungi lewat WhatsApp</a
-          >
-          <a
-            href="mailto:info@unzanet.com"
-            class="rounded-md border border-slate-600 px-7 py-3.5 text-center font-semibold"
-            >Kirim Email</a
-          >
-        </div>
       </div>
     </section>
   </main>
 
   <!-- Footer -->
-  <footer class="border-t border-slate-800 bg-slate-950 text-white">
-    <div
-      class="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-9 md:flex-row md:items-center md:justify-between"
-    >
-      <div class="flex items-center gap-3">
-        <img src="logo.png" alt="Logo" width="90" height="44" />
+  <footer class="landing-footer border-t border-slate-800 bg-slate-950 text-white">
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div class="footer-grid">
         <div>
-          <p class="font-bold">PT UNZANET</p>
-          <p class="text-sm text-slate-400">
-            Internet fiber optik cepat dan stabil.
+          <a href="#beranda" class="inline-flex items-center gap-3">
+            <img src="logo.png" alt="Logo PT UNZANET" width="90" height="44" />
+            <span class="text-lg font-semibold">PT UNZANET</span>
+          </a>
+          <p class="mt-6 max-w-md leading-relaxed text-slate-300">
+            Internet fiber optik dengan harga terjangkau dan koneksi stabil
+            untuk kebutuhan rumah, komunitas, dan usaha Anda.
           </p>
+          <h2 class="footer-heading mt-8">Alamat</h2>
+          <address class="max-w-md not-italic leading-relaxed text-slate-300">
+            PT UNZANET<br />
+            64MV+VH7, Tengah, Ambulu, Kec. Sumberasih, Kabupaten Probolinggo,
+            Jawa Timur 67251
+          </address>
+        </div>
+        <nav aria-label="Menu perusahaan">
+          <h2 class="footer-heading">Perusahaan</h2>
+          @for (item of navLinks; track item[1]) {
+            <a [href]="'#' + item[1]" class="footer-link">{{ item[0] }}</a>
+          }
+        </nav>
+        <div>
+          <h2 class="footer-heading">Hubungi Kami</h2>
+          <a [href]="whatsappUrl" class="footer-link">083110361634</a>
+          <a href="mailto:info@unzanet.com" class="footer-link">info@unzanet.com</a>
         </div>
       </div>
-      <p class="text-sm text-slate-500">© {{ currentYear }} PT UNZANET.</p>
+      <p class="border-t border-slate-800 py-7 text-center text-sm text-slate-400">
+        © {{ currentYear }} PT UNZANET. Hak cipta dilindungi.
+      </p>
     </div>
   </footer>
 </div>

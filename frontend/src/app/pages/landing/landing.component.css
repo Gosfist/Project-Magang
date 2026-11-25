@@ -1,12 +1,62 @@
 .landing-page { color: #0f172a; }
 .landing-page h2 { font-weight: 600; letter-spacing: -.035em; line-height: 1.2; text-wrap: balance; }
-.benefit-item { padding: 8px 20px 8px 0; border-top: 1px solid #cbd5e1; }
-.benefit-item h3 { font-size: 16px; font-weight: 600; }
+.landing-header {
+  color: white;
+  background: transparent;
+  border-bottom: 1px solid transparent;
+  padding-top: env(safe-area-inset-top, 0px);
+  transition: background-color .2s ease, color .2s ease, box-shadow .2s ease;
+}
+.header-inner { min-height: 80px; }
+.header-contact { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; padding: 12px 24px; border-radius: 999px; background: var(--ui-brand); color: white; font-size: 14px; font-weight: 600; text-align: center; }
+.header-contact:hover { background: #1e40af; }
+.is-scrolled .header-contact { background: var(--ui-navy); }
+.is-scrolled .header-contact:hover { background: var(--ui-brand); }
+.landing-header.is-scrolled {
+  color: var(--ui-ink);
+  background: var(--ui-surface);
+  border-bottom-color: var(--ui-border);
+  box-shadow: 0 8px 24px -18px rgb(15 23 42 / 35%);
+}
+.header-link:hover, .header-toggle:hover { background: rgb(255 255 255 / 12%); }
+.is-scrolled .header-link:hover, .is-scrolled .header-toggle:hover { color: var(--ui-brand); background: #eff6ff; }
+.landing-header :focus-visible { outline-color: #67e8f9; }
+.landing-header.is-scrolled :focus-visible { outline-color: var(--ui-brand); }
+.mobile-navigation { max-height: calc(100svh - 80px - env(safe-area-inset-top, 0px)); overflow-y: auto; }
+.landing-hero { min-height: max(620px, 100svh); }
+.hero-content { padding-top: calc(144px + env(safe-area-inset-top, 0px)); padding-bottom: 80px; }
+.landing-page section { scroll-margin-top: calc(96px + env(safe-area-inset-top, 0px)); }
+.benefits-section { padding-block: 96px; }
+.benefits-intro { display: grid; align-items: center; gap: 24px; margin-bottom: 48px; }
+.benefits-description { font-size: 18px; line-height: 1.75; max-width: 62ch; }
+.benefit-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.benefit-item { min-width: 0; padding: 28px; border: 1px solid var(--ui-border); border-radius: 16px; background: var(--ui-surface); }
+.benefit-icon { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin-bottom: 24px; color: var(--ui-brand); background: #eff6ff; border: 1px solid var(--ui-border); border-radius: 12px; }
+.benefit-item h3 { font-size: 20px; font-weight: 600; }
+@media (min-width: 768px) {
+  .benefit-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .benefits-intro { grid-template-columns: 1fr 1fr; gap: 48px; }
+}
+@media (max-width: 639px) {
+  .header-inner { min-height: 72px; }
+  .mobile-navigation { max-height: calc(100svh - 72px - env(safe-area-inset-top, 0px)); }
+  .hero-content { padding-top: calc(120px + env(safe-area-inset-top, 0px)); padding-bottom: 56px; }
+  .landing-hero h1 { font-size: 36px; }
+  .benefits-section { padding-block: 64px; }
+  .benefits-intro { margin-bottom: 32px; }
+  .benefit-item { padding: 24px; }
+}
+@media (prefers-reduced-motion: reduce) { .landing-header { transition: none; } }
 .package-card { box-shadow: none; border-radius: 6px; }
 .package-price { font-variant-numeric: tabular-nums; letter-spacing: -.04em; overflow-wrap: anywhere; }
 .package-card > a { border-radius: 4px; min-height: 44px; }
 .package-card > a:hover { box-shadow: inset 0 0 0 1px #1d4ed8; }
 .landing-page footer img { object-fit: contain; }
+.footer-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; padding-block: 64px; }
+.landing-footer .footer-heading { margin-bottom: 16px; color: #67e8f9; font-size: 14px; font-weight: 600; line-height: 1.5; letter-spacing: .16em; text-transform: uppercase; }
+.footer-link { display: flex; align-items: center; min-height: 44px; width: fit-content; max-width: 100%; color: #cbd5e1; overflow-wrap: anywhere; }
+.footer-link:hover { color: #67e8f9; }
+@media (min-width: 768px) { .footer-grid { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr); gap: 48px; padding-block: 72px; } }
 .package-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

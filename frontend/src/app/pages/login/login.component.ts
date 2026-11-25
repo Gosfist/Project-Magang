@@ -1,5 +1,5 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { Component, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/services/auth.service';
 import { LucideEye, LucideEyeOff } from '@lucide/angular';
@@ -11,21 +11,14 @@ import { LucideEye, LucideEyeOff } from '@lucide/angular';
   templateUrl: './login.component.html',
   styleUrl: './login.component.css',
 })
-export class LoginComponent implements OnInit {
+export class LoginComponent {
   private auth = inject(AuthService);
-  private router = inject(Router);
 
   email = '';
   password = '';
   error = signal('');
   busy = signal(false);
   showPassword = false;
-
-  ngOnInit(): void {
-    if (this.auth.user()) {
-      this.router.navigate(['/dashboard']);
-    }
-  }
 
   async submit(): Promise<void> {
     if (this.busy()) return;

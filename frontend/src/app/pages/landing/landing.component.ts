@@ -1,37 +1,46 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, HostListener, inject, OnInit, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ApiService } from '../../core/services/api.service';
 import { PublicPackage } from '../../shared/models/types';
-import { LucideCheck } from '@lucide/angular';
+import { LucideWallet, LucideHeadset, LucideWifi } from '@lucide/angular';
 
 @Component({
   selector: 'app-landing',
   standalone: true,
-  imports: [LucideCheck],
+  imports: [LucideWallet, LucideHeadset, LucideWifi],
   templateUrl: './landing.component.html',
   styleUrl: './landing.component.css',
 })
 export class LandingComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly document = inject(DOCUMENT);
   private readonly untilDestroyed = takeUntilDestroyed<{ data: PublicPackage[] }>();
   readonly packages = signal<PublicPackage[]>([]);
   readonly loading = signal(true);
   readonly loadError = signal(false);
   readonly mobileMenuOpen = signal(false);
+  readonly headerScrolled = signal(false);
   readonly currentYear = new Date().getFullYear();
+  readonly whatsappUrl = 'https://wa.me/6283110361634';
   readonly navLinks = [
     ['Beranda', 'beranda'],
     ['Tentang Kami', 'tentang-kami'],
     ['Layanan', 'layanan'],
-    ['Kontak', 'kontak'],
   ];
   readonly benefits = [
-    ['Cepat', 'Lebar pita stabil untuk bekerja, belajar, menonton video, dan bermain gim.'],
-    ['Aman', 'Jaringan terkelola dengan pemantauan dan perawatan rutin.'],
-    ['Responsif', 'Tim teknis siap membantu saat Anda membutuhkan dukungan.'],
+    ['Harga Flat', 'Biaya bulanan tetap dengan harga terjangkau, sehingga pengeluaran internet lebih mudah direncanakan.'],
+    ['Layanan 24 Jam', 'Tim kami siap membantu selama 24 jam untuk menjawab pertanyaan dan menangani kendala koneksi Anda.'],
+    ['Internet Stabil', 'Koneksi fiber optik dengan kecepatan stabil untuk bekerja, belajar, menonton, dan aktivitas digital sehari-hari.'],
   ];
   ngOnInit(): void {
+    this.onWindowScroll();
     this.loadPackages();
+  }
+
+  @HostListener('window:scroll')
+  onWindowScroll(): void {
+    this.headerScrolled.set((this.document.defaultView?.scrollY ?? 0) > 24);
   }
 
   loadPackages(): void {
