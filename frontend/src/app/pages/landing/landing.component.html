@@ -228,31 +228,10 @@
       </div>
     </section>
 
-    <!-- Kontak -->
-    <section id="kontak" class="scroll-mt-16 bg-slate-950 py-20 text-white">
-      <div
-        class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8"
-      >
-        <div>
-          <p
-            class="mb-3 text-sm font-semibold uppercase tracking-[.2em] text-cyan-300"
-          >
-            Hubungi Kami
-          </p>
-          <h2 class="mb-4 text-3xl font-bold sm:text-4xl">
-            Mari cek koneksi untuk lokasi Anda.
-          </h2>
-          <p class="max-w-2xl text-slate-300">
-            Hubungi tim PT UNZANET untuk mengecek jangkauan, berkonsultasi, atau
-            memilih paket yang paling sesuai.
-          </p>
-        </div>
-      </div>
-    </section>
   </main>
 
   <!-- Footer -->
-  <footer class="landing-footer border-t border-slate-800 bg-slate-950 text-white">
+  <footer id="kontak" class="landing-footer border-t border-slate-800 bg-slate-950 text-white">
     <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
       <div class="footer-grid">
         <div>
@@ -279,8 +258,14 @@
         </nav>
         <div>
           <h2 class="footer-heading">Hubungi Kami</h2>
-          <a [href]="whatsappUrl" class="footer-link">083110361634</a>
-          <a href="mailto:info@unzanet.com" class="footer-link">info@unzanet.com</a>
+          <a [href]="whatsappUrl" class="footer-link gap-3">
+            <svg lucidePhone [size]="20" class="shrink-0 text-cyan-300" aria-hidden="true"></svg>
+            <span>083110361634</span>
+          </a>
+          <a href="mailto:info@unzanet.com" class="footer-link gap-3">
+            <svg lucideMail [size]="20" class="shrink-0 text-cyan-300" aria-hidden="true"></svg>
+            <span>info@unzanet.com</span>
+          </a>
         </div>
       </div>
       <p class="border-t border-slate-800 py-7 text-center text-sm text-slate-400">

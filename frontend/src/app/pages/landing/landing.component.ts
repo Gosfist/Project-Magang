@@ -3,12 +3,12 @@ import { DOCUMENT } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ApiService } from '../../core/services/api.service';
 import { PublicPackage } from '../../shared/models/types';
-import { LucideWallet, LucideHeadset, LucideWifi } from '@lucide/angular';
+import { LucideWallet, LucideHeadset, LucideWifi, LucidePhone, LucideMail } from '@lucide/angular';
 
 @Component({
   selector: 'app-landing',
   standalone: true,
-  imports: [LucideWallet, LucideHeadset, LucideWifi],
+  imports: [LucideWallet, LucideHeadset, LucideWifi, LucidePhone, LucideMail],
   templateUrl: './landing.component.html',
   styleUrl: './landing.component.css',
 })
