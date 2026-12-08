@@ -60,7 +60,7 @@ describe('monthly salary', () => {
     const prisma = { user: { findUnique: vi.fn().mockResolvedValue({ createdAt: new Date('2026-01-01T00:00:00Z') }) }, mainCore: { count: vi.fn().mockResolvedValue(0) }, psbOrder: { count: vi.fn().mockResolvedValueOnce(3).mockResolvedValueOnce(2) },
       $transaction: vi.fn((queries: Promise<unknown>[]) => Promise.all(queries)) };
     const salary = { settings: vi.fn().mockResolvedValue({ sales: 50000, psb: 100000 }) };
-    const payroll = { summary: vi.fn().mockResolvedValue({data:[{netWage:2500000,psbBonus:200000,psbCount:2,salesSalary:100000,total:2700000}]}) };
+    const payroll = { summary: vi.fn().mockResolvedValue({data:[{netWage:2500000,psbBonus:200000,psbCount:2,salesSalary:100000,total:2800000}]}) };
     return { prisma, payroll, controller: new HomeController(prisma as any, salary as any, payroll as any) };
   }
   it('scopes registration and completion counts to the logged-in sales user', async () => {
@@ -74,7 +74,7 @@ describe('monthly salary', () => {
     const { prisma, controller } = setup();
     prisma.psbOrder.count.mockReset().mockResolvedValue(2);
     const result = await controller.stats({ user: { id: '19', role: 'teknisi' } } as any);
-    expect(result).toMatchObject({ monthlyCompletedOrders: 2, monthlySalary: 2500000, monthlyBonus:200000, totalSalary:2700000 });
+    expect(result).toMatchObject({ monthlyCompletedOrders: 2, monthlySalary: 2500000, monthlyBonus:200000, totalSalary:2600000 });
     expect(prisma.psbOrder.count).toHaveBeenCalledWith({where:{status:'COMPLETED',OR:[{completedByUserId:19n,team:{none:{}}},{team:{some:{userId:19n}}}]}});
   });
   it('filters historical counts using the chosen month rather than the current month', async () => {

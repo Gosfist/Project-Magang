@@ -48,7 +48,7 @@ export class HomeController {
         this.prisma.psbOrder.count({ where: { status: 'COMPLETED', OR: [{ completedByUserId: BigInt(request.user.id), team: { none: {} } }, { team: { some: { userId: BigInt(request.user.id) } } }] } }),
       ]);
       const row = (await this.payroll.summary(undefined, request.user.id)).data[0];
-      return { newOrders, activatedOrders, completedOrders, monthlyCompletedOrders: row?.psbCount ?? 0, salaryRate: rates.psb, monthlySalary: row?.netWage ?? 0, monthlyBonus: row?.psbBonus ?? 0, totalSalary: row?.total ?? 0 };
+      return { newOrders, activatedOrders, completedOrders, monthlyCompletedOrders: row?.psbCount ?? 0, salaryRate: rates.psb, monthlySalary: row?.netWage ?? 0, monthlyBonus: row?.psbBonus ?? 0, totalSalary: (row?.netWage ?? 0) + (row?.salesSalary ?? 0) };
     } else if (request.user.role === 'kolektor') {
       const [assignedCustomers, pendingDeposits, acceptedDeposits] = await this.prisma.$transaction([
         this.prisma.pppoeAccount.count({ where: { area: { collectors: { some: { userId: BigInt(request.user.id) } } } } }),

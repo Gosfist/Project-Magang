@@ -18,4 +18,22 @@ describe('Technician attendance', () => {
   it('keeps server rejection visible rather than hiding it during refresh',()=>{
     const{fixture,component,post}=setup(true);post.and.returnValue(throwError(()=>new Error('Belum waktunya absen')));component.submit('check-in');fixture.detectChanges();expect(fixture.nativeElement.textContent).toContain('Belum waktunya absen');fixture.destroy();
   });
+  it('opens the current month and keeps an older response from replacing the selected month', () => {
+    const { fixture, component, get } = setup();
+    const older = new Subject();
+    const selected = {
+      presentDays: 1, leaveDays: 0,
+      calendar: [{ date: '2026-10-01', status: 'PRESENT', editable: true }],
+    };
+    get.and.callFake((path: string) => path.endsWith('2026-11') ? older : of({ data: [selected] }));
+    const buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
+    buttons.find(button => button.textContent?.trim() === 'Rekap Absensi')!.click();
+    expect(get).toHaveBeenCalledWith('/employee/attendance/salary?month=2026-11');
+    component.loadRecap('2026-10');
+    older.next({ data: [] });
+    fixture.detectChanges();
+    expect(component.recap()).toEqual(jasmine.objectContaining(selected));
+    expect(fixture.nativeElement.textContent).toContain('2026-10-01 Masuk');
+    fixture.destroy();
+  });
 });

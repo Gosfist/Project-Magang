@@ -123,8 +123,8 @@ export class HomeComponent implements OnInit {
         { label: 'Pemasangan Selesai', value: s['completedOrders'], type: 'odc' },
         { label: 'Pemasangan Selesai Bulan Ini', value: s['monthlyCompletedOrders'], type: 'odp' },
         { label: 'Gaji Karyawan Bulan Ini', value: s['monthlySalary'], type: 'users', currency: true },
-        { label: 'Bonus PSB Bulan Ini', value: s['monthlyBonus'], type: 'users', currency: true },
-        { label: 'Total Gaji dan Bonus', value: s['totalSalary'], type: 'users', currency: true },
+        { label: 'PSB Bulan Ini', value: s['monthlyBonus'], type: 'users', currency: true },
+        { label: 'Total Gaji', value: s['totalSalary'], type: 'users', currency: true },
       ];
     } else if (this.auth.isKolektor()) {
       result = [
