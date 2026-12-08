@@ -36,15 +36,60 @@
     }
     @if (tab() === 'attendance') {
       <section class="card p-5 space-y-4"><h2 class="text-lg font-semibold">Data Absensi</h2><div class="grid gap-3 sm:grid-cols-3"><div><label class="label" for="attendance-date">Tanggal (kosong = satu bulan)</label><input id="attendance-date" type="date" class="input" [(ngModel)]="attendanceDate" /></div><div><label class="label" for="attendance-user">Karyawan</label><select id="attendance-user" class="input" [(ngModel)]="attendanceUser"><option value="">Semua karyawan</option>@for (row of report()!.data; track row.user.id) {<option [value]="row.user.id">{{ row.user.name }}</option>}</select></div><div class="flex items-end"><button type="button" class="btn-secondary" (click)="load()">Tampilkan</button></div></div>
-      <div class="table-wrap"><table><thead><tr><th>Tanggal</th><th>Karyawan</th><th>Masuk (WIB)</th><th>Pulang (WIB)</th><th>Status</th></tr></thead><tbody>@for (row of attendance()!.data; track row.id) {<tr><td>{{ day(row.workDate) }}</td><td>{{ row.user.name }}</td><td>{{ time(row.checkIn) }}</td><td>{{ time(row.checkOut) }}</td><td>{{ row.isLate ? 'Terlambat' : 'Tepat waktu' }}{{ row.checkoutSource === 'AUTO' ? ' / Checkout otomatis' : '' }}</td></tr>} @empty {<tr><td colspan="5" class="text-center p-6">Belum ada absensi.</td></tr>}</tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th>Tanggal</th><th>Karyawan</th><th>Masuk (WIB)</th><th>Pulang (WIB)</th><th>Status</th></tr></thead><tbody>@for (row of attendance()!.data; track row.id) {<tr><td>{{ day(row.workDate) }}</td><td>{{ row.user.name }}</td><td>{{ time(row.checkIn) }}</td><td>{{ time(row.checkOut) }}</td><td>@if (row.correctedToLeave) {<span class="text-red-700">Dikoreksi jadi Libur</span>} @else if (row.checkoutSource === 'CORRECTED') {Masuk / Koreksi kalender} @else {{{ row.isLate ? 'Terlambat' : 'Tepat waktu' }}{{ row.checkoutSource === 'AUTO' ? ' / Checkout otomatis' : '' }}}</td></tr>} @empty {<tr><td colspan="5" class="text-center p-6">Belum ada absensi.</td></tr>}</tbody></table></div>
       @if (attendance()!.total > 1000) {<p class="text-sm text-amber-700">Menampilkan 1.000 dari {{ attendance()!.total }} data. Pilih tanggal/karyawan untuk mempersempit hasil.</p>}
       </section>
-      <section class="card p-5 space-y-4"><h2 class="text-lg font-semibold">Catat Libur Karyawan</h2><form (ngSubmit)="saveLeave()" class="grid gap-3 sm:grid-cols-3"><div><label class="label" for="leave-user">Karyawan</label><select id="leave-user" class="input" name="leaveUser" required [(ngModel)]="leave.userId"><option value="">Pilih karyawan</option>@for (row of report()!.data; track row.user.id) {<option [value]="row.user.id">{{ row.user.name }}</option>}</select></div><div><label class="label" for="leave-date">Tanggal</label><input id="leave-date" class="input" type="date" name="leaveDate" required [(ngModel)]="leave.date" /></div><div><label class="label" for="leave-note">Keterangan</label><input id="leave-note" class="input" name="leaveNote" maxlength="500" [(ngModel)]="leave.note" /></div><div><button class="btn-primary" [disabled]="saving()">Catat Libur</button></div></form><p class="text-xs text-slate-500">Tanggal yang sudah memiliki absensi tidak dapat dicatat libur. Menghapus catatan libur tidak menghapus ketidakhadiran otomatis.</p>
+      <section class="card p-5 space-y-4"><h2 class="text-lg font-semibold">Catat Libur Karyawan</h2><form (ngSubmit)="saveLeave()" class="grid gap-3 sm:grid-cols-3"><div><label class="label" for="leave-user">Karyawan</label><select id="leave-user" class="input" name="leaveUser" required [(ngModel)]="leave.userId"><option value="">Pilih karyawan</option>@for (row of report()!.data; track row.user.id) {<option [value]="row.user.id">{{ row.user.name }}</option>}</select></div><div><label class="label" for="leave-date">Tanggal</label><input id="leave-date" class="input" type="date" name="leaveDate" required [(ngModel)]="leave.date" /></div><div><label class="label" for="leave-note">Keterangan</label><input id="leave-note" class="input" name="leaveNote" maxlength="500" [(ngModel)]="leave.note" /></div><div><button class="btn-primary" [disabled]="saving()">Catat Libur</button></div></form><p class="text-xs text-slate-500">Gunakan kalender di Atur Gaji untuk mengoreksi tanggal yang sudah memiliki absensi. Menghapus catatan libur tidak menghapus ketidakhadiran otomatis.</p>
       <div class="table-wrap"><table><thead><tr><th>Tanggal</th><th>Karyawan</th><th>Keterangan</th><th>Aksi</th></tr></thead><tbody>@for (row of attendance()!.leaves; track row.id) {<tr><td>{{ day(row.workDate) }}</td><td>{{ row.user.name }}</td><td>{{ row.note || '-' }}</td><td><button type="button" class="btn-secondary table-action" [disabled]="saving()" (click)="removeLeave(row.id)">Batalkan catatan</button></td></tr>} @empty {<tr><td colspan="4" class="text-center p-6">Belum ada catatan libur.</td></tr>}</tbody></table></div></section>
     }
   }
 </div>
 <app-modal [open]="profileOpen()" [title]="'Gaji ' + selectedName" (closeModal)="saving() || profileOpen.set(false)">
+  <section class="mb-6 space-y-3 rounded-lg border border-slate-200 p-3 sm:p-4">
+    <h3 class="font-semibold">Kalender absensi · {{ month }}</h3>
+    @let days = calendar();
+    @if (days[0]; as firstDay) {
+      <div class="grid grid-cols-7 gap-1 text-center sm:gap-2">
+        @for (weekday of weekdays; track weekday) {
+          <span class="py-1 text-xs font-medium text-slate-600">{{ weekday }}</span>
+        }
+        @for (blank of calendarOffset(firstDay.date); track blank) {
+          <span aria-hidden="true"></span>
+        }
+        @for (day of days; track day.date) {
+          <button type="button" class="min-h-10 rounded border border-transparent text-sm focus-visible:outline-2"
+            [class]="day.status === 'PRESENT' ? 'bg-emerald-100 text-emerald-900' : day.status === 'LEAVE' ? 'bg-red-100 text-red-900' : 'bg-slate-100 text-slate-700'"
+            [class.ring-2]="selectedDate() === day.date"
+            [attr.aria-pressed]="selectedDate() === day.date"
+            [attr.aria-label]="day.date + ' ' + attendanceLabel(day.status)"
+            [disabled]="saving()" (click)="selectAttendance(day.date)">
+            {{ day.date.slice(-2) }}
+          </button>
+        }
+      </div>
+      <p class="flex flex-wrap gap-3 text-xs">
+        <span class="font-medium text-emerald-800">Hijau · Masuk</span>
+        <span class="font-medium text-red-800">Merah · Libur</span>
+        <span class="text-slate-600">Abu-abu · Belum tercatat</span>
+      </p>
+      @for (day of days; track day.date) {
+        @if (selectedDate() === day.date) {
+          <div class="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
+            <p class="mr-auto text-sm">{{ day.date }} · {{ attendanceLabel(day.status) }}</p>
+            @if (day.editable) {
+              <button type="button" class="btn-secondary" [disabled]="saving() || day.status === 'PRESENT'" (click)="correctAttendance(day, 'PRESENT')">Tandai Masuk</button>
+              <button type="button" class="btn-secondary" [disabled]="saving() || day.status === 'LEAVE'" (click)="correctAttendance(day, 'LEAVE')">Tandai Libur</button>
+            } @else {
+              <p class="text-xs text-slate-500">Koreksi berlaku selama masa akun aktif setelah batas checkout.</p>
+            }
+          </div>
+        }
+      }
+    } @else {
+      <p class="text-sm text-slate-600">{{ loading() ? 'Memuat kalender...' : 'Kalender belum tersedia.' }}</p>
+    }
+    @if (calendarError()) { <p role="alert" class="text-sm text-red-600">{{ calendarError() }}</p> }
+  </section>
   <form (ngSubmit)="saveProfile()" class="space-y-4">@if (error()) {<p role="alert" class="text-sm text-red-600">{{ error() }}</p>}<p class="text-sm text-slate-500">Pengaturan ini hanya untuk {{ selectedName }}, berlaku mulai {{ month }}. Gaji bulanan memakai nominal penuh sebelum potongan. Perubahan periode lama mengubah perhitungan periode tersebut sampai versi gaji berikutnya.</p><div><label class="label" for="salary-type">Jenis gaji</label><select id="salary-type" name="salaryType" class="input" [(ngModel)]="profile.salaryType"><option value="MONTHLY">Bulanan</option><option value="DAILY">Harian</option></select></div><div><label class="label" for="employee-amount">{{ profile.salaryType === 'DAILY' ? 'Gaji per hari' : 'Gaji per bulan' }} (Rp)</label><input id="employee-amount" class="input" type="number" name="amount" min="0" max="1000000000" step="1" required [(ngModel)]="profile.amount" /></div><div><label class="label" for="absence-start">Mulai hitung hari tanpa absen</label><input id="absence-start" type="date" name="absenceTrackingFrom" class="input" required [(ngModel)]="profile.absenceTrackingFrom" /><p class="mt-1 text-xs text-slate-500">Mulai tanggal ini, hari tanpa absen dihitung sebagai libur setelah batas checkout otomatis. Hari sebelumnya tidak dihitung otomatis. Tanggal ini tidak mengurangi nominal gaji bulanan.</p></div><div><label class="label" for="max-leave">Jatah libur karyawan ini per bulan (hari)</label><input id="max-leave" type="number" name="maxLeave" class="input" min="0" max="31" step="1" required [(ngModel)]="profile.maxLeave" /></div>
     @if (profile.salaryType === 'MONTHLY') {<label class="flex items-center gap-2"><input type="checkbox" name="excessLeaveCut" [(ngModel)]="profile.excessLeaveCut" /> Potong jika melewati jatah libur</label>@if (profile.excessLeaveCut) {<div><label class="label" for="excess-amount">Potongan per hari kelebihan libur (Rp)</label><input id="excess-amount" class="input" type="number" name="excessLeaveAmount" min="0" max="1000000000" required [(ngModel)]="profile.excessLeaveAmount" /></div>}}
     <label class="flex items-center gap-2"><input type="checkbox" name="lateCut" [(ngModel)]="profile.lateCut" /> Potong jika terlambat masuk</label>@if (profile.lateCut) {<div><label class="label" for="late-amount">Potongan setiap terlambat (Rp)</label><input id="late-amount" class="input" type="number" name="lateAmount" min="0" max="1000000000" required [(ngModel)]="profile.lateAmount" /></div>}

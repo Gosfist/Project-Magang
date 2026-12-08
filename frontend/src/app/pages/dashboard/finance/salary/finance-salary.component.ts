@@ -5,7 +5,7 @@ import { CommonModule } from '@angular/common';
 import { forkJoin } from 'rxjs';
 import { ApiService } from '../../../../core/services/api.service';
 import { ModalComponent } from '../../../../shared/components/modal/modal.component';
-import { AttendancePolicy, AttendanceReport, PayrollProfile, PayrollReport, PayrollRow } from '../../../../shared/models/payroll';
+import { AttendanceDay, AttendancePolicy, AttendanceReport, PayrollProfile, PayrollReport, PayrollRow } from '../../../../shared/models/payroll';
 @Component({
   host: { class: 'workspace-page' },
   selector: 'app-finance-salary', standalone: true, imports: [FormsModule, CommonModule, ModalComponent],
@@ -26,6 +26,9 @@ export class FinanceSalaryComponent implements OnInit {
   attendance = signal<AttendanceReport | null>(null);
   policy: AttendancePolicy = { checkInStart: '08:00', lateAfter: '08:15', checkOutTime: '17:00', autoCheckoutTime: '17:15' };
   profileOpen = signal(false);
+  selectedDate = signal('');
+  calendarError = signal('');
+  readonly weekdays = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
   selectedName = '';
   profile: PayrollProfile = this.blankProfile('');
   leave = { userId: '', date: this.todayWib(), note: '' };
@@ -48,7 +51,29 @@ export class FinanceSalaryComponent implements OnInit {
     if (!this.loaded() || this.saving()) return;
     this.mutate('/finance/salary', this.rates, true);
   }
-  edit(row: PayrollRow) { this.selectedName = row.user.name; this.profile = { ...this.blankProfile(row.user.id), ...(row.profile ?? {}), userId: row.user.id, effectiveFrom: this.month + '-01' }; this.profile.absenceTrackingFrom = this.profile.absenceTrackingFrom.slice(0, 10); this.profileOpen.set(true); }
+  edit(row: PayrollRow) { this.selectedName = row.user.name; this.profile = { ...this.blankProfile(row.user.id), ...(row.profile ?? {}), userId: row.user.id, effectiveFrom: this.month + '-01' }; this.profile.absenceTrackingFrom = this.profile.absenceTrackingFrom.slice(0, 10); this.selectAttendance(''); this.profileOpen.set(true); }
+  calendar() { return this.report()?.data.find(row => row.user.id === this.profile.userId)?.calendar ?? []; }
+  calendarOffset(date: string) {
+    return this.weekdays.slice(0, (new Date(date + 'T00:00:00Z').getUTCDay() + 6) % 7);
+  }
+  attendanceLabel(status: AttendanceDay['status']) {
+    return { PRESENT: 'Masuk', LEAVE: 'Libur', NONE: 'Belum tercatat' }[status];
+  }
+  selectAttendance(date: string) {
+    this.selectedDate.set(date);
+    this.calendarError.set('');
+  }
+  correctAttendance(day: AttendanceDay, status: 'PRESENT' | 'LEAVE') {
+    if (this.saving() || !day.editable || day.status === status) return;
+    this.calendarError.set('');
+    this.saving.set(true);
+    this.api.patch<{ message: string }>('/finance/payroll/attendance', {
+      userId: this.profile.userId, date: day.date, status,
+    }).subscribe({
+      next: result => { this.saving.set(false); this.message.set(result.message); this.load(); },
+      error: error => { this.saving.set(false); this.calendarError.set(error.message); },
+    });
+  }
   saveProfile() { this.mutate('/finance/payroll/profiles', this.profile); }
   savePolicy() { this.mutate('/finance/payroll/policy?month=' + encodeURIComponent(this.month), this.policy, true); }
   saveLeave() { this.mutate('/finance/payroll/leaves', this.leave); }

@@ -3,7 +3,7 @@ import { JwtAuthGuard, type AuthRequest } from '../../auth/jwt-auth.guard.js';
 import { RolesGuard } from '../../auth/roles.guard.js';
 import { Roles } from '../../auth/roles.decorator.js';
 import { PayrollService } from './payroll.service.js';
-import { AttendancePolicyDto, EmployeeLeaveDto, PayrollProfileDto } from './payroll.dto.js';
+import { AttendanceCorrectionDto, AttendancePolicyDto, EmployeeLeaveDto, PayrollProfileDto } from './payroll.dto.js';
 @Controller('finance/payroll')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('finance', 'admin')
@@ -14,6 +14,7 @@ export class PayrollController {
   @Get('policy') policy(@Query('month') month?: string) { return this.payroll.policy(month); }
   @Patch('policy') savePolicy(@Query('month') month: string, @Body() dto: AttendancePolicyDto) { return this.payroll.savePolicy(month, dto); }
   @Get('attendance') attendance(@Query('month') month?: string, @Query('date') date?: string, @Query('userId') user?: string) { return this.payroll.attendance(month, date, user); }
+  @Patch('attendance') correctAttendance(@Body() dto: AttendanceCorrectionDto, @Req() req: AuthRequest) { return this.payroll.correctAttendance(dto, req.user.id); }
   @Post('leaves') leave(@Body() dto: EmployeeLeaveDto, @Req() req: AuthRequest) { return this.payroll.recordLeave(dto, req.user.id); }
   @Delete('leaves/:id') removeLeave(@Param('id') id: string) { return this.payroll.removeLeave(id); }
 }

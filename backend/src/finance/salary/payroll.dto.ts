@@ -25,3 +25,8 @@ export class EmployeeLeaveDto {
   @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) date: string;
   @IsString() @MaxLength(500) note: string;
 }
+export class AttendanceCorrectionDto {
+  @IsString() @Matches(/^[1-9]\d{0,19}$/) userId: string;
+  @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) date: string;
+  @IsIn(['PRESENT', 'LEAVE']) status: 'PRESENT' | 'LEAVE';
+}

@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { serialize } from '../../common/serialize.js';
 import { accessRoles } from '../../auth/access-roles.js';
-import { AttendancePolicyDto, EmployeeLeaveDto, PayrollProfileDto } from './payroll.dto.js';
+import { AttendanceCorrectionDto, AttendancePolicyDto, EmployeeLeaveDto, PayrollProfileDto } from './payroll.dto.js';
 import { attendanceWage, clockOn, dateKey, dateOnly, defaultAttendanceRule, type AttendanceRule } from './payroll-calculation.js';
 import { salaryMonth } from './finance-salary.service.js';
 
@@ -76,7 +76,37 @@ export class PayrollService implements OnModuleInit, OnModuleDestroy {
       this.prisma.employeeAttendance.count({ where }),
       this.prisma.employeeLeave.findMany({ where, include: { user: { select: { id: true, name: true } } }, orderBy: { workDate: 'desc' }, take: 1000 }),
     ]);
-    return serialize({ data, total, leaves });
+    const leaveKeys = new Set(leaves.map(leave => `${leave.userId}:${leave.workDate.toISOString()}`));
+    return serialize({ data: data.map(row => ({
+      ...row, correctedToLeave: leaveKeys.has(`${row.userId}:${row.workDate.toISOString()}`),
+    })), total, leaves });
+  }
+  async correctAttendance(dto: AttendanceCorrectionDto, actor: string) {
+    const userId = id(dto.userId), workDate = validDay(dto.date);
+    const policy = await this.policy(dto.date.slice(0, 7));
+    const autoCheckoutAt = clockOn(dto.date, policy.autoCheckoutTime);
+    if (autoCheckoutAt > new Date()) throw new BadRequestException('Koreksi tersedia setelah batas checkout otomatis.');
+    const where = { userId_workDate: { userId, workDate } };
+    await this.atomic(async tx => {
+      const user = await tx.user.findUnique({ where: { id: userId }, select: { createdAt: true } });
+      if (!user || (user.createdAt && dto.date < dateKey(user.createdAt))) throw new BadRequestException('Tanggal di luar masa akun karyawan.');
+      if (dto.status === 'LEAVE') {
+        await tx.employeeLeave.upsert({
+          where, create: { userId, workDate, note: 'Koreksi kalender absensi', recordedByUserId: id(actor) }, update: {},
+        });
+        return;
+      }
+      await tx.employeeLeave.deleteMany({ where: { userId, workDate } });
+      const scheduledStart = clockOn(dto.date, policy.checkInStart);
+      const scheduledEnd = clockOn(dto.date, policy.checkOutTime);
+      await tx.employeeAttendance.upsert({
+        where,
+        create: { userId, workDate, scheduledStart, scheduledEnd, autoCheckoutAt,
+          checkIn: scheduledStart, checkOut: scheduledEnd, checkoutSource: 'CORRECTED' },
+        update: {},
+      });
+    });
+    return { message: 'Koreksi absensi disimpan.' };
   }
   async recordLeave(dto: EmployeeLeaveDto, actor: string) {
     const userId = id(dto.userId), workDate = validDay(dto.date);
@@ -98,7 +128,7 @@ export class PayrollService implements OnModuleInit, OnModuleDestroy {
       this.prisma.employeeAttendance.findUnique({ where: { userId_workDate: { userId, workDate: dateOnly(today) } } }),
       this.prisma.employeeLeave.findUnique({ where: { userId_workDate: { userId, workDate: dateOnly(today) } } }),
     ]);
-    return serialize({ today, serverNow: now, policy, attendance, leave, canCheckIn: !attendance && !leave && now >= clockOn(today, policy.checkInStart) && now < clockOn(today, policy.checkOutTime), canCheckOut: !!attendance && !attendance.checkOut && now < attendance.autoCheckoutAt });
+    return serialize({ today, serverNow: now, policy, attendance: leave ? null : attendance, leave, canCheckIn: !attendance && !leave && now >= clockOn(today, policy.checkInStart) && now < clockOn(today, policy.checkOutTime), canCheckOut: !leave && !!attendance && !attendance.checkOut && now < attendance.autoCheckoutAt });
   }
   async checkIn(userInput: string) {
     const userId = id(userInput), now = new Date(), today = dateKey(now), workDate = dateOnly(today), policy = await this.policy(today.slice(0, 7));
@@ -135,10 +165,13 @@ export class PayrollService implements OnModuleInit, OnModuleDestroy {
     const userWhere = onlyUser ? { id: id(onlyUser) } : {};
     const users = await this.prisma.user.findMany({ where: userWhere, select: { id: true, name: true, role: true, additionalRoles: true, status: true, createdAt: true }, orderBy: { name: 'asc' } });
     const ids = users.map(u => u.id);
-    const [profiles, records, leaves, orders, policy, rates] = await Promise.all([
+    const workDates = { gte: dateOnly(first), lte: dateOnly(`${month}-${days}`) };
+    const [profiles, [records, leaves], orders, policy, rates] = await Promise.all([
       this.prisma.employeePayrollProfile.findMany({ where: { userId: { in: ids }, effectiveFrom: { lte: dateOnly(first) } }, orderBy: { effectiveFrom: 'desc' } }),
-      this.prisma.employeeAttendance.findMany({ where: { userId: { in: ids }, workDate: { gte: dateOnly(first), lte: dateOnly(`${month}-${days}`) } } }),
-      this.prisma.employeeLeave.findMany({ where: { userId: { in: ids }, workDate: { gte: dateOnly(first), lte: dateOnly(`${month}-${days}`) } } }),
+      this.prisma.$transaction(tx => Promise.all([
+        tx.employeeAttendance.findMany({ where: { userId: { in: ids }, workDate: workDates } }),
+        tx.employeeLeave.findMany({ where: { userId: { in: ids }, workDate: workDates } }),
+      ]), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }),
       this.prisma.psbOrder.findMany({ where: { status: 'COMPLETED', completedAt: period }, select: { id: true, salesUserId: true, salesCommission: true, installationFeePaid: true, completedByUserId: true, team: { select: { userId: true, bonusAmount: true } } } }),
       this.policy(month), this.prisma.appSetting.findMany({ where: { key: { in: ['biaya_psb', 'gaji_sales'] } } }),
     ]);
@@ -147,16 +180,24 @@ export class PayrollService implements OnModuleInit, OnModuleDestroy {
       const profile = profiles.find(p => p.userId === user.id) ?? null;
       const start = user.createdAt ? dateKey(user.createdAt) : first;
       const activeFrom = start > first ? start : first;
-      const attendance = records.filter(r => r.userId === user.id && r.workDate.toISOString().slice(0,10) >= activeFrom);
       const leaveDates = new Set(leaves.filter(r => r.userId === user.id).map(r => r.workDate.toISOString().slice(0, 10)));
+      const attendance = records.filter(r => {
+        const key = r.workDate.toISOString().slice(0, 10);
+        return r.userId === user.id && key >= activeFrom && !(leaveDates.has(key) && clockOn(key, policy.autoCheckoutTime) <= now);
+      });
       const present = new Set(attendance.map(r => r.workDate.toISOString().slice(0, 10)));
+      const trackingFrom = accessRoles(user).includes('teknisi') ? profile?.absenceTrackingFrom.toISOString().slice(0, 10) : undefined;
+      const calendar: { date: string; status: 'PRESENT' | 'LEAVE' | 'NONE'; editable: boolean }[] = [];
       let leaveDays = 0, eligibleDays = 0;
       for (let day = 1; day <= days; day++) {
         const key = `${month}-${String(day).padStart(2, '0')}`;
-        if (key < activeFrom) continue;
-        eligibleDays++;
-        if (clockOn(key, policy.autoCheckoutTime) > now || present.has(key)) continue;
-        if (leaveDates.has(key) || (profile && key >= profile.absenceTrackingFrom.toISOString().slice(0, 10) && accessRoles(user).includes('teknisi'))) leaveDays++;
+        const eligible = key >= activeFrom;
+        const editable = eligible && clockOn(key, policy.autoCheckoutTime) <= now;
+        if (eligible) eligibleDays++;
+        const tracked = editable && trackingFrom && key >= trackingFrom;
+        const status = present.has(key) ? 'PRESENT' : eligible && (leaveDates.has(key) || tracked) ? 'LEAVE' : 'NONE';
+        if (editable && status === 'LEAVE') leaveDays++;
+        calendar.push({ date: key, status, editable });
       }
       const wage = attendanceWage(profile ?? { salaryType: 'MONTHLY', amount: 0n, maxLeave: 0, excessLeaveCut: false, excessLeaveAmount: 0n, lateCut: false, lateAmount: 0n, earlyCut: false, earlyAmount: 0n }, attendance, leaveDays, eligibleDays, days, now);
       let psbBonus = 0n, salesSalary = 0n, psbCount = 0;
@@ -167,7 +208,7 @@ export class PayrollService implements OnModuleInit, OnModuleDestroy {
         else if (!order.team.length && order.completedByUserId === user.id) { psbBonus += order.installationFeePaid ?? rate.get('biaya_psb') ?? 0n; psbCount++; }
       }
       const numeric = Object.fromEntries(Object.entries(wage).map(([key, value]) => [key, typeof value === 'bigint' ? Number(value) : value])) as { [K in keyof typeof wage]: number };
-      return { user, profile: profile ? { ...profile, amount: Number(profile.amount), excessLeaveAmount: Number(profile.excessLeaveAmount), lateAmount: Number(profile.lateAmount), earlyAmount: Number(profile.earlyAmount) } : null, ...numeric, psbCount, psbBonus: Number(psbBonus), salesSalary: Number(salesSalary), total: Number(wage.netWage + psbBonus + salesSalary) };
+      return { user, profile: profile ? { ...profile, amount: Number(profile.amount), excessLeaveAmount: Number(profile.excessLeaveAmount), lateAmount: Number(profile.lateAmount), earlyAmount: Number(profile.earlyAmount) } : null, calendar, ...numeric, psbCount, psbBonus: Number(psbBonus), salesSalary: Number(salesSalary), total: Number(wage.netWage + psbBonus + salesSalary) };
     });
     return serialize({ month, data, total: data.reduce((sum, row) => sum + row.total, 0), calculatedAt: now });
   }

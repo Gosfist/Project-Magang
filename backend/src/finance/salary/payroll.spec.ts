@@ -58,6 +58,36 @@ function fixture() {
   return { db, service: new PayrollService(db) };
 }
 describe('Attendance server enforcement and payroll report', () => {
+  it('corrects a day in both directions and preserves the original attendance record', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    const { service, db } = fixture();
+    const date = '2026-11-14';
+    const original = row(date);
+    db.user.findUnique.mockResolvedValue({ createdAt: dateOnly('2026-01-01') });
+    db.employeeAttendance.findMany.mockResolvedValue([original]);
+    db.employeeLeave.upsert.mockImplementation(async ({ create }: any) => {
+      db.employeeLeave.findMany.mockResolvedValue([create]);
+    });
+    db.employeeLeave.deleteMany = vi.fn(async () => db.employeeLeave.findMany.mockResolvedValue([]));
+    db.employeeAttendance.upsert = vi.fn();
+
+    await service.correctAttendance({ userId: '7', date, status: 'LEAVE' }, '1');
+    let [employee] = (await service.summary('2026-11')).data;
+    expect(employee).toMatchObject({ presentDays: 0, leaveDays: 15 });
+    expect(employee.calendar[13]).toEqual({ date, status: 'LEAVE', editable: true });
+    expect(db.employeeAttendance.upsert).not.toHaveBeenCalled();
+
+    await service.correctAttendance({ userId: '7', date, status: 'PRESENT' }, '1');
+    [employee] = (await service.summary('2026-11')).data;
+    expect(employee).toMatchObject({ presentDays: 1, leaveDays: 14 });
+    expect(employee.calendar[13]).toEqual({ date, status: 'PRESENT', editable: true });
+    expect(db.employeeAttendance.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      create: expect.objectContaining({ checkIn: original.scheduledStart, checkOut: original.scheduledEnd, checkoutSource: 'CORRECTED' }),
+      update: {},
+    }));
+    await expect(service.correctAttendance({ userId: '7', date: '2026-11-16', status: 'PRESENT' }, '1')).rejects.toThrow('batas checkout');
+  });
   it('rejects early attendance and allows Sunday check-in at opening time', async () => {
     vi.useFakeTimers();vi.setSystemTime(clockOn('2026-11-15','07:59'));
     const {service,db}=fixture();await expect(service.checkIn('7')).rejects.toThrow('Belum waktunya');expect(db.employeeAttendance.create).not.toHaveBeenCalled();
