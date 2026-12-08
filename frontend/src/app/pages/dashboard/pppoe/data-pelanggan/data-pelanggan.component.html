@@ -137,7 +137,7 @@
     >
       Riset Filter
     </button>
-    @if (!readOnly()) {
+    @if (!pppoeOnly()) {
       <button class="btn-primary" (click)="show()">
         <svg lucidePlus [size]="18"></svg> Tambah Pelanggan
       </button>
@@ -157,9 +157,7 @@
           <th>Uptime</th>
           <th>Status</th>
           <th>Sesi</th>
-          @if (!readOnly()) {
-            <th>Aksi</th>
-          }
+          <th>Aksi</th>
         </tr>
       </thead>
       <tbody>
@@ -222,9 +220,9 @@
                 }}</span
               >
             </td>
-            @if (!readOnly()) {
-              <td>
-                <div class="flex gap-2">
+            <td>
+              <div class="flex gap-2">
+                @if (!pppoeOnly()) {
                   <button
                     class="btn-secondary table-action table-action-icon"
                     title="Putus Sesi"
@@ -234,23 +232,23 @@
                   >
                     <svg lucideUnplug [size]="14"></svg>
                   </button>
-                  <button
-                    class="btn-secondary table-action table-action-icon"
-                    title="Edit"
-                    aria-label="Edit pelanggan"
-                    (click)="show(item)"
-                  >
-                    <svg lucidePencil [size]="15"></svg>
-                  </button>
-                </div>
-              </td>
-            }
+                }
+                <button
+                  class="btn-secondary table-action table-action-icon"
+                  title="Edit"
+                  [attr.aria-label]="pppoeOnly() ? 'Edit akun PPPoE' : 'Edit pelanggan'"
+                  (click)="show(item)"
+                >
+                  <svg lucidePencil [size]="15"></svg>
+                </button>
+              </div>
+            </td>
           </tr>
         }
         @if (items().length === 0) {
           <tr>
             <td
-              [attr.colspan]="readOnly() ? 9 : 10"
+              colspan="10"
               class="py-8 text-center text-slate-400"
             >
               {{
@@ -274,7 +272,7 @@
     [open]="open()"
     [compact]="true"
     maxWidth="900px"
-    [title]="editing() ? 'Edit Data Pelanggan' : 'Registrasi Pelanggan Baru'"
+    [title]="pppoeOnly() ? 'Edit Akun PPPoE' : editing() ? 'Edit Data Pelanggan' : 'Registrasi Pelanggan Baru'"
     (closeModal)="close()"
   >
     <form
@@ -282,7 +280,7 @@
       (ngSubmit)="submit(accountForm)"
       class="account-form space-y-4"
     >
-      @if (editing()) {
+      @if (editing() && !pppoeOnly()) {
         <div class="edit-tabs" role="tablist" aria-label="Edit data pelanggan">
           @for (tab of editTabs; track tab.id; let i = $index) {
             <button
@@ -341,7 +339,7 @@
         </div>
       }
 
-      @if (editing() || step() === 1) {
+      @if (!pppoeOnly() && (editing() || step() === 1)) {
         <div
           id="edit-customer-panel"
           data-edit-tab="customer"
@@ -527,8 +525,8 @@
         <div
           id="edit-account-panel"
           data-edit-tab="account"
-          [attr.role]="editing() ? 'tabpanel' : null"
-          [attr.aria-labelledby]="editing() ? 'edit-account-tab' : null"
+          [attr.role]="editing() && !pppoeOnly() ? 'tabpanel' : null"
+          [attr.aria-labelledby]="editing() && !pppoeOnly() ? 'edit-account-tab' : null"
           [class]="
             editing() && editTab() !== 'account' ? 'hidden' : 'space-y-4'
           "
@@ -801,7 +799,7 @@
         </div>
       </div>
     </form>
-    @if (editing() && editTab() !== "customer" && editTab() !== "account") {
+    @if (!pppoeOnly() && editing() && editTab() !== "customer" && editTab() !== "account") {
       <div
         [id]="'edit-' + editTab() + '-panel'"
         role="tabpanel"

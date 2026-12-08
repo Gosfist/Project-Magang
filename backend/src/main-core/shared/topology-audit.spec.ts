@@ -16,10 +16,33 @@ function setup() {
     },
     pppoeAccount: { findFirst: vi.fn().mockResolvedValue(null), findMany: vi.fn().mockResolvedValue([]) },
   };
-  return { service: new MainCoreService({ ...db, $transaction: (fn: any) => fn(db) } as any), db, nodes };
+  const network = { accountPresence: vi.fn().mockResolvedValue({ uptimes: new Map([['online', '3700s']]) }) };
+  return { service: new MainCoreService({ ...db, $transaction: (fn: any) => fn(db) } as any, network as any), db, nodes };
 }
 
 describe('Topology audit regressions', () => {
+  it('includes customers at the selected point and downstream only, with service status and session uptime', async () => {
+    const { service, db, nodes } = setup();
+    nodes.push({ ...nodes[2], id: 3n, parentId: 10n });
+    const active = { id: 11n, odp: '1', customerNumber: 4n, customerName: 'Pelanggan ODC', username: 'online',
+      routerNasId: 1, manualIsolated: false, isActive: true, expiresAt: null, package: { isActive: true }, paymentPromises: [] };
+    const customers = [
+      active,
+      { ...active, id: 12n, odp: '2', customerNumber: 5n, customerName: 'Pelanggan ODP', username: 'offline', manualIsolated: true },
+      { ...active, id: 13n, odp: '3', customerNumber: 6n, customerName: 'Pelanggan cabang lain' },
+    ];
+    db.pppoeAccount.findMany.mockImplementation(async ({ where }) => customers.filter(customer => where.odp.in.includes(customer.odp)));
+    const result = await service.trace('odc', '1');
+    expect(db.pppoeAccount.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { odp: { in: ['1', '2'] }, terminatedAt: null, terminations: { none: { status: { in: ['PENDING', 'COMPLETED'] } } } },
+    }));
+    expect(result.customers).toEqual([
+      { id: '11', customerNumber: '000004', customerName: 'Pelanggan ODC', status: 'Aktif', uptime: '3700s' },
+      { id: '12', customerNumber: '000005', customerName: 'Pelanggan ODP', status: 'Isolir', uptime: null },
+    ]);
+    expect((await service.trace('odp', '2')).customers.map(row => row.customerNumber)).toEqual(['000005']);
+    expect((await service.trace('server', '10')).customers.map(row => row.customerNumber)).toEqual(['000004', '000005', '000006']);
+  });
   it('rejects moving a node below its own descendant', async () => {
     const { service, db } = setup();
     await expect(service.update('odc', '1', { namaTitik: 'ODC', parentId: '2', parentPortOut: 1, alamat: 'Alamat', spesifikasi: { jenis_splitter: '1:8' } })).rejects.toThrow(/siklus|turunan/);

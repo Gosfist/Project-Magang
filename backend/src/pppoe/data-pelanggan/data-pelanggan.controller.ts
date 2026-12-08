@@ -4,7 +4,7 @@ import { ID_CARD_MAX_BYTES, readIdCardPhoto, storeIdCardPhoto } from './id-card-
 import { JwtAuthGuard } from '../../auth/jwt-auth.guard.js';
 import { RolesGuard } from '../../auth/roles.guard.js';
 import { Roles } from '../../auth/roles.decorator.js';
-import { SaveAccountDto } from './data-pelanggan.dto.js';
+import { SaveAccountDto, UpdatePppoeAccountDto } from './data-pelanggan.dto.js';
 
 import { DataPelangganService } from './data-pelanggan.service.js';
 import { CustomerServicesService } from './customer-services.service.js';
@@ -55,4 +55,7 @@ export class DataPelangganController {
   @Post('accounts') createAccount(@Body() dto: SaveAccountDto) { return this.pppoe.createAccount(dto); }
   @Post('accounts/:id/disconnect') disconnectAccount(@Param('id') id: string) { return this.pppoe.disconnectAccount(id); }
   @Patch('accounts/:id') updateAccount(@Param('id') id: string, @Body() dto: SaveAccountDto) { return this.pppoe.updateAccount(id, dto); }
+  @Patch('accounts/:id/pppoe')
+  @Roles('admin', 'teknisi')
+  updatePppoeAccount(@Param('id') id: string, @Body() dto: UpdatePppoeAccountDto) { return this.pppoe.updatePppoeAccount(id, dto); }
 }

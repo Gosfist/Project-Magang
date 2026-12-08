@@ -1,5 +1,6 @@
 import { Test } from '@nestjs/testing';
 import type { ExecutionContext, INestApplication } from '@nestjs/common';
+import { ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { FinanceInvoicesController } from '../finance/invoices/finance-invoices.controller.js';
@@ -12,14 +13,24 @@ import { IsolationController } from '../pppoe/isolation/isolation.controller.js'
 import { IsolationService } from '../pppoe/isolation/isolation.service.js';
 import { BackupController } from '../tools/backup/backup.controller.js';
 import { BackupService } from '../tools/backup/backup.service.js';
+import { DataPelangganController } from '../pppoe/data-pelanggan/data-pelanggan.controller.js';
+import { DataPelangganService } from '../pppoe/data-pelanggan/data-pelanggan.service.js';
+import { UpdatePppoeAccountDto } from '../pppoe/data-pelanggan/data-pelanggan.dto.js';
+import { CustomerServicesService } from '../pppoe/data-pelanggan/customer-services.service.js';
+import { BillingIsolationService } from '../pppoe/data-pelanggan/billing-isolation.service.js';
+import { PengaturanService } from '../tools/pengaturan/pengaturan.service.js';
 
 describe('Role access over HTTP', () => {
   let app: INestApplication;
   let role = 'admin';
   beforeAll(async () => {
     const module = await Test.createTestingModule({
-      controllers: [FinanceInvoicesController, FinanceDepositsController, AreaController, IsolationController, BackupController],
+      controllers: [FinanceInvoicesController, FinanceDepositsController, AreaController, IsolationController, BackupController, DataPelangganController],
       providers: [
+        { provide: DataPelangganService, useValue: { updatePppoeAccount: (_id: string, dto: object) => dto } },
+        { provide: CustomerServicesService, useValue: {} },
+        { provide: BillingIsolationService, useValue: {} },
+        { provide: PengaturanService, useValue: {} },
         { provide: BackupService, useValue: { options: () => ({}), workbook: () => ({}), script: () => ({}), preview: () => ({}), import: () => ({}) } },
         { provide: IsolationService, useValue: { get: () => ({}), save: () => ({}), sync: () => ({}), status: () => ({}) } },
         { provide: FinanceInvoicesService, useValue: { invoiceOverview: () => ({}), unpaidInvoices: () => ({}) } },
@@ -34,6 +45,20 @@ describe('Role access over HTTP', () => {
     await app.init();
   });
   afterAll(async () => { await app?.close(); });
+  it('allows the technician to edit PPPoE fields without opening admin customer or credential endpoints', async () => {
+    role = 'teknisi';
+    await request(app.getHttpServer()).patch('/pppoe/accounts/1').expect(403);
+    await request(app.getHttpServer()).get('/pppoe/accounts/1/credentials').expect(403);
+    await request(app.getHttpServer()).patch('/pppoe/accounts/1/pppoe').send({ username: 'tester', pppoePackageId: '1', odp: '2' }).expect(200);
+    role = 'sales';
+    await request(app.getHttpServer()).patch('/pppoe/accounts/1/pppoe').expect(403);
+  });
+  it('strips customer data from the restricted PPPoE request', async () => {
+    const pipe = new ValidationPipe({ whitelist: true, transform: true });
+    const dto = await pipe.transform({ username: 'tester', pppoePackageId: '1', odp: '2', phone: '08000000000' },
+      { metatype: UpdatePppoeAccountDto, type: 'body' });
+    expect(dto).not.toHaveProperty('phone');
+  });
   it('marks account backup downloads private and non-cacheable', async () => {
     role = 'admin';
     await request(app.getHttpServer()).get('/settings/backup/excel').expect(200).expect('Cache-Control', 'private, no-store');

@@ -6,6 +6,13 @@ import { ToastComponent } from '../../../../shared/components/toast/toast.compon
 import { MainCoreNode } from '../../../../shared/models/types';
 
 type TraceOption = { id: string; namaTitik: string; tipeTitik: string };
+type TraceCustomer = { id: string; customerNumber: string; customerName: string; status: 'Aktif' | 'Isolir'; uptime: string | null };
+type TraceResult = {
+  selectedNode: MainCoreNode;
+  paths: MainCoreNode[][];
+  traceNodeCount: number;
+  customers?: TraceCustomer[];
+};
 
 @Component({
   host: { class: 'workspace-page' },
@@ -16,16 +23,14 @@ type TraceOption = { id: string; namaTitik: string; tipeTitik: string };
 })
 export class TraceJalurComponent implements OnInit {
   private api = inject(ApiService);
+  private request = 0;
 
   options = signal<TraceOption[]>([]);
   category = '';
   search = '';
   nodeId = '';
-  result = signal<{
-    selectedNode: MainCoreNode;
-    paths: MainCoreNode[][];
-    traceNodeCount: number;
-  } | null>(null);
+  result = signal<TraceResult | null>(null);
+  loading = signal(false);
   toast = signal<{ message: string; type: 'error' } | null>(null);
 
   filteredOptions() {
@@ -45,14 +50,29 @@ export class TraceJalurComponent implements OnInit {
   onCategoryChange(): void {
     this.search = '';
     this.nodeId = '';
-    this.result.set(null);
+    this.clearResult();
   }
 
   onSearchChange(): void {
+    this.clearResult();
     const selected = this.options().find(
       (node) => node.tipeTitik === this.category && node.namaTitik === this.search
     );
     this.nodeId = selected?.id ?? '';
+  }
+
+  uptimeDisplay(uptime: string | null): string {
+    if (!uptime) return '—';
+    const seconds = Number(uptime.slice(0, -1));
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor(seconds % 3600 / 60);
+    return [hours ? `${hours} jam` : '', minutes ? `${minutes} menit` : '', `${seconds % 60} detik`].filter(Boolean).join(' ');
+  }
+
+  private clearResult(): void {
+    this.request++;
+    this.loading.set(false);
+    this.result.set(null);
   }
 
   submit(): void {
@@ -61,15 +81,23 @@ export class TraceJalurComponent implements OnInit {
       return;
     }
 
+    const request = ++this.request;
+    this.loading.set(true);
+    this.result.set(null);
+    this.toast.set(null);
     this.api
-      .get<{
-        selectedNode: MainCoreNode;
-        paths: MainCoreNode[][];
-        traceNodeCount: number;
-      }>(`/main-core/trace?category=${this.category}&nodeId=${this.nodeId}`)
+      .get<TraceResult>(`/main-core/trace?category=${this.category}&nodeId=${this.nodeId}`)
       .subscribe({
-        next: (response) => this.result.set(response),
-        error: (error) => this.toast.set({ message: error.message, type: 'error' }),
+        next: (response) => {
+          if (request !== this.request) return;
+          this.result.set(response);
+          this.loading.set(false);
+        },
+        error: (error) => {
+          if (request !== this.request) return;
+          this.loading.set(false);
+          this.toast.set({ message: error.message, type: 'error' });
+        },
       });
   }
 }

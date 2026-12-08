@@ -38,7 +38,7 @@ export class DataPelangganComponent implements OnInit, OnDestroy {
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private changeDetector = inject(ChangeDetectorRef);
-  readonly readOnly = computed(() => this.auth.isTeknisi());
+  readonly pppoeOnly = computed(() => this.auth.isTeknisi());
   editTab = signal<string>('customer');
   readonly editTabs = [
     { id: 'customer', label: 'Data Pelanggan' }, { id: 'account', label: 'Akun PPPoE' },
@@ -311,12 +311,12 @@ export class DataPelangganComponent implements OnInit, OnDestroy {
     this.uptimeTimer = setInterval(() => this.uptimeClock.set(Date.now()), 1000);
     this.load();
     this.refreshTimer = setInterval(() => this.refreshVisibleAccounts(), 5000);
-    if (this.readOnly()) return;
     this.api.get<{ data: PppoePackage[] }>('/pppoe/packages/options').subscribe({
       next: (r) => this.packages.set(r.data),
     });
     this.api.get<{ data: NasOption[] }>('/pppoe/nas/options').subscribe({ next: (r) => this.nasOptions.set(r.data) });
     this.api.get<{ data: OdpOption[] }>('/pppoe/odp/options').subscribe({ next: (r) => this.odpOptions.set(r.data) });
+    if (this.pppoeOnly()) return;
     this.api.get<{ data: any[] }>('/areas/options').subscribe({ next: (r) => this.areaOptions.set(r.data) });
   }
 
@@ -325,7 +325,7 @@ export class DataPelangganComponent implements OnInit, OnDestroy {
     this.refreshing.set(!silent);
     this.listRequest = this.api
       .get<{ data: AccountListItem[]; meta: PageMeta }>(
-        `/pppoe/accounts?search=${encodeURIComponent(this.search)}&page=${this.page()}&status=${this.statusFilter}&session=${this.sessionFilter}&numberOnly=${this.readOnly()}`
+        `/pppoe/accounts?search=${encodeURIComponent(this.search)}&page=${this.page()}&status=${this.statusFilter}&session=${this.sessionFilter}&numberOnly=${this.pppoeOnly()}`
       )
       .subscribe({
         next: (r) => {
@@ -353,8 +353,8 @@ export class DataPelangganComponent implements OnInit, OnDestroy {
   }
 
   show(item?: PppoeAccount): void {
-    if (this.uploading() || this.saving()) return;
-    this.passwordVisible.set(!!item);
+    if (this.uploading() || this.saving() || (this.pppoeOnly() && !item)) return;
+    this.passwordVisible.set(!!item && !this.pppoeOnly());
     this.passwordLoading.set(false);
     this.storedPassword = '';
     const passwordRequestId = ++this.passwordRequestId;
@@ -366,7 +366,7 @@ export class DataPelangganComponent implements OnInit, OnDestroy {
     this.editing.set(item ?? null);
     this.refreshOdpPorts();
     this.step.set(1);
-    this.editTab.set('customer');
+    this.editTab.set(this.pppoeOnly() ? 'account' : 'customer');
     this.form = item
       ? {
           customerName: item.customerName,
@@ -395,7 +395,7 @@ export class DataPelangganComponent implements OnInit, OnDestroy {
           username: '', password: '', routerNasId: '', odp: '', odpPort: '', areaId: '',
           expiresAt: '', isActive: true, manualIsolated: false, notes: '',
         };
-    if (item && this.auth.isAdmin()) {
+    if (item && !this.pppoeOnly() && this.auth.isAdmin()) {
       this.passwordLoading.set(true);
       this.api.get<{ password: string }>(`/pppoe/accounts/${item.id}/credentials`).subscribe({
         next: result => {
@@ -412,6 +412,7 @@ export class DataPelangganComponent implements OnInit, OnDestroy {
       });
     }
     this.open.set(true);
+    if (this.pppoeOnly()) return;
     this.loadPhoto();
     if (item) this.loadInstallationPhoto(item.id, (item as AccountListItem).psbOrder?.installationPhoto);
   }
@@ -491,10 +492,10 @@ export class DataPelangganComponent implements OnInit, OnDestroy {
       this.formError.set('Pilih layanan pelanggan.');
       return;
     }
-    if (!String(this.form.customerName).trim() || !String(this.form.username).trim() || !this.form.odp
+    if ((!this.pppoeOnly() && !String(this.form.customerName).trim()) || !String(this.form.username).trim() || !this.form.odp
       || (!this.editing() && !this.form.password) || (this.form.password && this.form.password.length < 6)) {
       if (!this.form.odp && this.editing()) this.editTab.set('account');
-      this.formError.set('Lengkapi nama pelanggan, nama pengguna, kata sandi minimal 6 karakter, dan pilih ODC / ODP.');
+      this.formError.set(this.pppoeOnly() ? 'Lengkapi nama pengguna, kata sandi baru minimal 6 karakter jika diubah, dan pilih ODC / ODP.' : 'Lengkapi nama pelanggan, nama pengguna, kata sandi minimal 6 karakter, dan pilih ODC / ODP.');
       return;
     }
     if (this.form.odpPort && (this.odpPortsLoading() || !this.selectedOdpPorts().some(port => String(port.number) === String(this.form.odpPort) && !this.isOdpPortUsed(port)))) {
@@ -513,7 +514,13 @@ export class DataPelangganComponent implements OnInit, OnDestroy {
       routerNasId: this.form.routerNasId ? String(this.form.routerNasId) : undefined,
       areaId: this.form.areaId ? String(this.form.areaId) : undefined,
     };
-    const req = this.editing()
+    const req = this.pppoeOnly() && this.editing()
+      ? this.api.patch<{ message: string; warnings?: string[] }>(`/pppoe/accounts/${this.editing()!.id}/pppoe`, {
+          pppoePackageId: body.pppoePackageId, username: body.username, password: body.password,
+          routerNasId: body.routerNasId ?? '', odp: body.odp, odpPort: body.odpPort,
+          isActive: body.isActive, manualIsolated: body.manualIsolated,
+        })
+      : this.editing()
       ? this.api.patch<{ message: string; warnings?: string[] }>(`/pppoe/accounts/${this.editing()!.id}`, body)
       : this.api.post<{ message: string; warnings?: string[] }>('/pppoe/accounts', body);
     req.subscribe({

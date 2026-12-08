@@ -8,7 +8,7 @@ describe('Main Core optical power estimation', () => {
     const create = vi.fn().mockImplementation(async ({ data }) => ({ ...data, id: 2n, parent }));
     const db = { $queryRaw: vi.fn().mockResolvedValue([]), pppoeAccount: { findFirst: vi.fn().mockResolvedValue(null) },
       mainCore: { findFirst: vi.fn().mockImplementation(async ({ where }) => where.parentId ? null : parent), create } };
-    const service = new MainCoreService({ ...db, $transaction: (fn: (tx: typeof db) => Promise<unknown>) => fn(db) } as any);
+    const service = new MainCoreService({ ...db, $transaction: (fn: (tx: typeof db) => Promise<unknown>) => fn(db) } as any, {} as any);
     await service.create(type, { namaTitik: 'Fixture', parentId: '1', parentPortOut: port, jarakKabel: distance,
       alamat: 'Fixture', redamanIn: manual, spesifikasi: type === 'rasio' ? {} : { jenis_splitter: '1:2' } });
     return create.mock.calls[0][0].data.redamanIn;

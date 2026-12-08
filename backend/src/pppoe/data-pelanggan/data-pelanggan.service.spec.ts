@@ -20,6 +20,7 @@ describe('PPPoE billing and account deactivation', () => {
       radacct: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
       invoice,
       pppoeAccount: {
+        findUnique: vi.fn().mockResolvedValue(current),
         findFirst: vi.fn().mockResolvedValue(null),
         aggregate: vi.fn().mockResolvedValue({ _max: { customerNumber: null } }),
         create: vi.fn().mockImplementation(({ data }) => Promise.resolve({ ...data, id: 2n, package: pkg })),
@@ -53,6 +54,28 @@ describe('PPPoE billing and account deactivation', () => {
     const { service, dto, tx } = setup();
     await expect(service.updateAccount('2', { ...dto, idCardNumber: '9999999999999999' })).rejects.toThrow('KTP');
     expect(tx.pppoeAccount.update).not.toHaveBeenCalled();
+  });
+  it('updates only PPPoE fields through the restricted edit and reloads the previous RADIUS session', async () => {
+    const { service, dto, tx, radius, network } = setup();
+    const result = await service.updatePppoeAccount('2', {
+      ...dto, username: 'andi-baru', password: undefined, odpPort: 2,
+    });
+    const data = tx.pppoeAccount.update.mock.calls[0][0].data;
+    expect(data).toMatchObject({ username: 'andi-baru', routerNasId: 3, odp: '4', odpPort: 2, pppoePackageId: 1n });
+    for (const field of ['password', 'customerName', 'phone', 'address', 'areaId', 'idCardNumber', 'idCardPhoto', 'subscriptionType', 'billingDay', 'discount']) {
+      expect(data).not.toHaveProperty(field);
+    }
+    expect(result).not.toHaveProperty('account');
+    expect(radius.sync).toHaveBeenCalledWith(tx, expect.objectContaining({ username: 'andi-baru' }), 'andi');
+    expect(network.disconnect).toHaveBeenCalledWith('andi', 3);
+  });
+  it('keeps a terminated account inactive in the restricted edit', async () => {
+    const { service, dto, tx, current } = setup();
+    current.terminatedAt = new Date();
+    current.manualIsolated = true;
+    await service.updatePppoeAccount('2', { ...dto, manualIsolated: false, isActive: true });
+    expect(tx.pppoeAccount.update.mock.calls[0][0].data).toMatchObject({ isActive: false, manualIsolated: true });
+    expect(tx.pppoeAccount.update.mock.calls[0][0].data).not.toHaveProperty('expiresAt');
   });
   it('edits a terminated customer without reactivating the subscription and releases the old registration phone', async () => {
     const { service, dto, tx, current, radius } = setup();

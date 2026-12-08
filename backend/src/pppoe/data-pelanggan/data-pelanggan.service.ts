@@ -1,9 +1,9 @@
 import { assertOutputPort, lockOutputNodes, outputPortCount } from '../../main-core/shared/output-ports.js';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type PppoeAccount } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { pageMeta, serialize } from '../../common/serialize.js';
-import { SaveAccountDto } from './data-pelanggan.dto.js';
+import { SaveAccountDto, UpdatePppoeAccountDto } from './data-pelanggan.dto.js';
 
 import { RadiusService } from '../shared/radius.service.js';
 import { SecretService } from '../shared/secret.service.js';
@@ -12,6 +12,7 @@ import { validateIdCardPhoto } from './id-card-photo.js';
 import { readInstallationPhoto } from './installation-photo.js';
 import { WhatsappNotifyService } from '../../bot-whatsapp/shared/whatsapp-notify.service.js';
 import { customerSearch } from '../../common/customer-search.js';
+import { accountServiceStatus } from '../shared/account-service-status.js';
 
 @Injectable()
 export class DataPelangganService {
@@ -76,7 +77,7 @@ export class DataPelangganService {
     const visible = session ? filtered.slice((page - 1) * 5, page * 5) : filtered;
     return serialize({ data: visible.map((item) => ({ ...item, customerId: item.customerNumber.toString().padStart(6, '0'), online: presence.states.get(item.username) ?? null,
       uptime: presence.uptimes?.get(item.username) ?? null,
-      serviceStatus: item.terminations?.length ? 'Berhenti Langganan' : !item.manualIsolated && item.isActive && item.package.isActive && (item.paymentPromises.length ? item.paymentPromises[0].deadline.getTime() > Date.now() : !item.expiresAt || item.expiresAt.getTime() + 86400000 > Date.now()) ? 'Aktif' : 'Isolir',
+      serviceStatus: accountServiceStatus(item),
       discount: Number(item.discount), package: { ...item.package, price: Number(item.package.price), costPrice: Number(item.package.costPrice) } })), meta: pageMeta(page, 5, total), warnings: presence.warnings });
   }
 
@@ -155,31 +156,78 @@ export class DataPelangganService {
         await this.radius.sync(tx, item, current.username);
         return item;
       });
+      const result = await this.finishAccountUpdate(current, account, passwordChanged);
       const { password: _password, ...safe } = account;
-      const warnings: string[] = [];
-      // Reactivation must also reload RADIUS pool/profile/rate on the active session.
-      if (!account.isActive || current.isActive !== account.isActive || current.manualIsolated !== account.manualIsolated || !account.package.isActive || current.username !== account.username || passwordChanged
-        || current.pppoePackageId !== account.pppoePackageId || current.routerNasId !== account.routerNasId) {
-        warnings.push(...(await this.network.disconnect(current.username, current.routerNasId)).warnings);
-      }
-      if (current.isActive && !account.isActive && this.waNotify) {
-        const pendingInvoices = await this.prisma.invoice.findMany({
-          where: { pppoeAccountId: account.id, status: { in: ['PENDING', 'OVERDUE'] } },
-          select: { amount: true, dueDate: true },
-          orderBy: { dueDate: 'asc' },
-        });
-        await this.waNotify.notifyIsolation({
-          customerName: account.customerName,
-          customerNumber: account.customerNumber,
-          phone: account.phone,
-          packageName: account.package.name,
-          totalAmount: pendingInvoices.reduce((total, invoice) => total + Number(invoice.amount), 0),
-          dueDate: this.formatDate(pendingInvoices[0]?.dueDate),
-        });
-      }
-      const message = 'Akun PPPoE berhasil diperbarui dan disinkronkan ke RADIUS.';
-      return serialize({ message: warnings.length ? `${message} Perhatian: ${warnings.join(' ')}` : message, warnings, account: { ...safe, discount: Number(safe.discount) } });
+      return serialize({ ...result, account: { ...safe, discount: Number(safe.discount) } });
     } catch (error) { this.unique(error, 'Nama pengguna PPPoE sudah digunakan.'); }
+  }
+
+  async updatePppoeAccount(id: string, dto: UpdatePppoeAccountDto) {
+    if (!/^[1-9]\d*$/.test(id) || !/^[1-9]\d*$/.test(dto.pppoePackageId)
+      || (dto.routerNasId && (!/^[1-9]\d*$/.test(dto.routerNasId) || Number(dto.routerNasId) > 4294967295))) {
+      throw new BadRequestException('ID akun, paket, atau router tidak valid.');
+    }
+    await this.findPackage(dto.pppoePackageId);
+    try {
+      const { current, account, passwordChanged } = await this.prisma.$transaction(async tx => {
+        const accountId = BigInt(id);
+        await tx.$queryRaw`SELECT id FROM daftar_pelanggan WHERE id = ${accountId} FOR UPDATE`;
+        const current = await tx.pppoeAccount.findUnique({ where: { id: accountId } });
+        if (!current) throw new NotFoundException('Akun PPPoE tidak ditemukan.');
+        await this.validateAccountPort(tx, dto, current.id);
+        const reopening = !current.terminatedAt && current.manualIsolated && dto.manualIsolated === false;
+        const isActive = current.terminatedAt ? false : reopening || (dto.isActive ?? current.isActive);
+        const passwordChanged = !!dto.password && dto.password !== this.secrets.decrypt(current.password);
+        if (!current.terminatedAt && dto.isActive === false && !reopening) {
+          await tx.paymentPromise.updateMany({ where: { pppoeAccountId: current.id, status: { in: ['ACTIVE', 'EXPIRED'] } }, data: { status: 'CANCELLED', disconnectPending: false } });
+        }
+        const account = await tx.pppoeAccount.update({
+          where: { id: current.id },
+          data: {
+            pppoePackageId: BigInt(dto.pppoePackageId),
+            username: dto.username,
+            ...(dto.password && passwordChanged ? { password: this.secrets.encrypt(dto.password) } : {}),
+            routerNasId: dto.routerNasId == null ? current.routerNasId : dto.routerNasId ? Number(dto.routerNasId) : null,
+            odp: dto.odp,
+            odpPort: dto.odpPort !== undefined ? dto.odpPort : current.odp === dto.odp ? current.odpPort : null,
+            isActive,
+            manualIsolated: current.terminatedAt ? current.manualIsolated : dto.manualIsolated ?? current.manualIsolated,
+            ...(reopening ? { expiresAt: null } : {}),
+            updatedAt: new Date(),
+          },
+          include: { package: { include: { ipPool: true } } },
+        });
+        await this.radius.sync(tx, account, current.username);
+        return { current, account, passwordChanged };
+      });
+      return await this.finishAccountUpdate(current, account, passwordChanged);
+    } catch (error) { this.unique(error, 'Nama pengguna PPPoE sudah digunakan.'); }
+  }
+
+  private async finishAccountUpdate(current: PppoeAccount, account: PppoeAccount & { package: { isActive: boolean; name: string } }, passwordChanged: boolean) {
+    const warnings: string[] = [];
+    // Reactivation must also reload RADIUS pool/profile/rate on the active session.
+    if (!account.isActive || current.isActive !== account.isActive || current.manualIsolated !== account.manualIsolated || !account.package.isActive || current.username !== account.username || passwordChanged
+      || current.pppoePackageId !== account.pppoePackageId || current.routerNasId !== account.routerNasId) {
+      warnings.push(...(await this.network.disconnect(current.username, current.routerNasId)).warnings);
+    }
+    if (current.isActive && !account.isActive && this.waNotify) {
+      const pendingInvoices = await this.prisma.invoice.findMany({
+        where: { pppoeAccountId: account.id, status: { in: ['PENDING', 'OVERDUE'] } },
+        select: { amount: true, dueDate: true },
+        orderBy: { dueDate: 'asc' },
+      });
+      await this.waNotify.notifyIsolation({
+        customerName: account.customerName,
+        customerNumber: account.customerNumber,
+        phone: account.phone,
+        packageName: account.package.name,
+        totalAmount: pendingInvoices.reduce((total, invoice) => total + Number(invoice.amount), 0),
+        dueDate: this.formatDate(pendingInvoices[0]?.dueDate),
+      });
+    }
+    const message = 'Akun PPPoE berhasil diperbarui dan disinkronkan ke RADIUS.';
+    return { message: warnings.length ? `${message} Perhatian: ${warnings.join(' ')}` : message, warnings };
   }
 
   private async createAccountTransaction<T>(action: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
@@ -223,7 +271,7 @@ export class DataPelangganService {
     if (!odp) throw new BadRequestException('ODC / ODP tidak ditemukan. Pilih yang tersedia.');
   }
 
-  private async validateAccountPort(tx: Prisma.TransactionClient, dto: SaveAccountDto, accountId?: bigint) {
+  private async validateAccountPort(tx: Prisma.TransactionClient, dto: UpdatePppoeAccountDto, accountId?: bigint) {
     await lockOutputNodes(tx, [BigInt(dto.odp)]);
     const node = await tx.mainCore.findFirst({ where: { id: BigInt(dto.odp), tipeTitik: { in: ['odc', 'odp'] }, deletedAt: null } });
     if (!node) throw new BadRequestException('ODC / ODP tidak ditemukan.');

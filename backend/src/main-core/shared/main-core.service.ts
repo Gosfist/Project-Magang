@@ -4,6 +4,8 @@ import { MainCore, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { pageMeta, serialize } from '../../common/serialize.js';
 import { SaveMainCoreDto } from './main-core.dto.js';
+import { accountServiceStatus } from '../../pppoe/shared/account-service-status.js';
+import { PppoeNetworkService } from '../../pppoe/shared/pppoe-network.service.js';
 
 const TYPES = ['server', 'rasio', 'odc', 'odp'] as const;
 type NodeType = (typeof TYPES)[number];
@@ -16,7 +18,7 @@ type Spec = { jenis_splitter?: string; rasio_redaman_ports?: Record<string, stri
 
 @Injectable()
 export class MainCoreService {
-  constructor(private readonly prisma: PrismaService) { }
+  constructor(private readonly prisma: PrismaService, private readonly network: PppoeNetworkService) { }
 
   ensureType(type: string): asserts type is NodeType {
     if (!TYPES.includes(type as NodeType)) throw new NotFoundException('Kategori Main Core tidak ditemukan.');
@@ -155,7 +157,29 @@ export class MainCoreService {
     const prefix = ancestors.slice(0, -1);
     const paths = descendants.map((path) => [...prefix, ...path].map((node) => this.present(node)));
     const uniqueCount = new Set(paths.flat().map((node) => String(node.id))).size;
-    return serialize({ selectedNode: this.present(selected), paths, traceNodeCount: uniqueCount });
+    const nodeIds = [...new Set(descendants.flat().map(node => String(node.id)))];
+    const accounts = await this.prisma.pppoeAccount.findMany({
+      where: {
+        odp: { in: nodeIds }, terminatedAt: null,
+        terminations: { none: { status: { in: ['PENDING', 'COMPLETED'] } } },
+      },
+      select: {
+        id: true, customerNumber: true, customerName: true, username: true, routerNasId: true,
+        isActive: true, manualIsolated: true, expiresAt: true,
+        package: { select: { isActive: true } },
+        paymentPromises: { where: { status: 'ACTIVE' }, select: { deadline: true }, take: 1 },
+      },
+      orderBy: { customerNumber: 'asc' },
+    });
+    const presence = await this.network.accountPresence(accounts);
+    const customers = accounts.map(account => ({
+      id: account.id,
+      customerNumber: account.customerNumber.toString().padStart(6, '0'),
+      customerName: account.customerName,
+      status: accountServiceStatus(account),
+      uptime: presence.uptimes.get(account.username) ?? null,
+    }));
+    return serialize({ selectedNode: this.present(selected), paths, traceNodeCount: uniqueCount, customers });
   }
 
   private pathsToLeaves(node: MainCore, children: Map<string, MainCore[]>, seen: Set<string>): MainCore[][] {
