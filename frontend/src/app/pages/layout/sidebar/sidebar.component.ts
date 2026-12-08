@@ -141,10 +141,10 @@ export class SidebarComponent implements OnInit {
   ];
   readonly financeSummaryPath = '/dashboard/finance/ringkasan';
   readonly financeLinks = [
-    ['Gaji', '/dashboard/finance/gaji'],
     ['Tagihan', '/dashboard/finance/tagihan'],
     ['Transaksi', '/dashboard/finance/transaksi'],
     ['Setoran Kolektor', '/dashboard/finance/setoran'],
+    ['Gaji', '/dashboard/finance/gaji'],
   ];
 
   readonly roleGroups = [

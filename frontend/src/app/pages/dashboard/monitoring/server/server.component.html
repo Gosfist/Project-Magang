@@ -7,9 +7,9 @@
   @if (data(); as server) {
     <div class="grid shrink-0 gap-4 sm:grid-cols-2 xl:grid-cols-5">
       <section class="card min-w-0 space-y-3 p-4">
-        <h3 class="font-semibold">Uptime</h3>
+        <h3 class="font-semibold">Uptime VPS</h3>
         <p class="text-lg font-bold text-blue-600">
-          {{ duration(server.appUptime) }}
+          {{ duration(server.hostUptime) }}
         </p>
         <p
           [class]="error() ? 'text-red-600 text-sm' : 'text-green-600 text-sm'"
@@ -44,8 +44,7 @@
           ></div>
         </div>
         <p class="text-xs text-slate-500">
-          {{ gib(server.memory.used) | number: "1.1-1" }} /
-          {{ gib(server.memory.total) | number: "1.1-1" }} GB
+          {{ memorySize(server.memory.used) }} / {{ memorySize(server.memory.total) }}
         </p>
       </section>
       <section class="card min-w-0 space-y-3 p-4">

@@ -1,14 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import { readFile } from 'node:fs/promises';
 import { cpus, freemem, totalmem, uptime, hostname, platform, networkInterfaces } from 'node:os';
 import { networkStats, networkInterfaceDefault } from 'systeminformation';
+import { parseLinuxCpu, parseLinuxMemory } from './linux-usage.js';
 import { readLocalDiskTotals } from './monitoring-disk.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { tap, timer, exhaustMap, shareReplay } from 'rxjs';
 
 @Injectable()
 export class MonitoringService implements OnModuleInit, OnModuleDestroy {
-  private previous = this.cpuTotals();
+  private previous: { idle: number; total: number; source: 'proc' | 'node' } | null = null;
   private sampledAt = 0;
   private cpuPercent = 0;
   private cache: Awaited<ReturnType<MonitoringService['collect']>> | null = null;
@@ -126,25 +128,39 @@ export class MonitoringService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  private cpuTotals() {
-    return cpus().reduce((sum, cpu) => ({ idle: sum.idle + cpu.times.idle,
-      total: sum.total + Object.values(cpu.times).reduce((a, b) => a + b, 0) }), { idle: 0, total: 0 });
+  private async cpuTotals() {
+    const stat = await this.readProc('/proc/stat');
+    const linux = parseLinuxCpu(stat);
+    if (linux) return { ...linux, source: 'proc' as const };
+
+    return cpus().reduce((sum, cpu) => ({ ...sum, idle: sum.idle + cpu.times.idle,
+      total: sum.total + Object.values(cpu.times).reduce((a, b) => a + b, 0) }),
+    { idle: 0, total: 0, source: 'node' as const });
+  }
+
+  private readProc(path: string): Promise<string> {
+    if (process.platform !== 'linux') return Promise.resolve('');
+    return readFile(path, 'utf8').catch(() => '');
   }
 
   private async collect() {
     const now = Date.now();
     if (now - this.sampledAt >= 1000) {
-      const current = this.cpuTotals();
-      const total = current.total - this.previous.total;
-      this.cpuPercent = total > 0 ? Math.round((1 - (current.idle - this.previous.idle) / total) * 1000) / 10 : 0;
+      const current = await this.cpuTotals();
+      if (this.previous?.source === current.source) {
+        const total = current.total - this.previous.total;
+        const idle = Math.max(0, current.idle - this.previous.idle);
+        this.cpuPercent = total > 0 ? Math.round(Math.max(0, 1 - idle / total) * 1000) / 10 : 0;
+      }
       this.previous = current;
       this.sampledAt = now;
     }
     this.refreshTraffic();
     this.refreshDisk();
 
-    const total = totalmem();
-    const used = total - freemem();
+    const memory = parseLinuxMemory(await this.readProc('/proc/meminfo'));
+    const total = memory?.total ?? totalmem();
+    const used = memory?.used ?? total - freemem();
     return {
       checkedAt: new Date().toISOString(), hostname: hostname(), platform: platform(),
       cpu: { percent: this.cpuPercent, cores: cpus().length, model: cpus()[0]?.model ?? '-' },

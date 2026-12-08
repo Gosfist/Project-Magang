@@ -223,7 +223,10 @@ export class ServerMonitoringComponent implements OnInit {
     void this.connect();
   }
 
-  gib(bytes: number) { return bytes / 1024 ** 3; }
+  memorySize(bytes: number): string {
+    const mib = bytes / 1024 ** 2;
+    return mib < 1024 ? `${Math.round(mib)} MiB` : `${(mib / 1024).toFixed(2)} GiB`;
+  }
   duration(seconds: number) {
     const minutes = Math.floor(seconds / 60);
     return `${Math.floor(minutes / 1440)}\u00a0hari ${Math.floor(minutes % 1440 / 60)}\u00a0jam ${minutes % 60}\u00a0menit ${Math.floor(seconds % 60)}\u00a0detik`;
