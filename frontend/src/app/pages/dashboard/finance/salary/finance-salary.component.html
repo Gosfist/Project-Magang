@@ -46,8 +46,15 @@
 </div>
 <app-modal [open]="profileOpen()" [title]="'Gaji ' + selectedName" (closeModal)="saving() || profileOpen.set(false)">
   <section class="mb-6 space-y-3 rounded-lg border border-slate-200 p-3 sm:p-4">
-    <h3 class="font-semibold">Kalender absensi · {{ month }}</h3>
-    @let days = calendar();
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <h3 class="font-semibold">Kalender absensi</h3>
+      <div>
+        <label class="label" for="calendar-month">Bulan dan tahun absensi</label>
+        <input class="input" id="calendar-month" type="month" min="2000-01" max="2099-12"
+          [ngModel]="calendarMonth" (ngModelChange)="changeCalendarMonth($event)" [disabled]="saving()" />
+      </div>
+    </div>
+    @let days = calendarDays();
     @if (days[0]; as firstDay) {
       <div class="grid grid-cols-7 gap-1 text-center sm:gap-2">
         @for (weekday of weekdays; track weekday) {
@@ -86,11 +93,11 @@
         }
       }
     } @else {
-      <p class="text-sm text-slate-600">{{ loading() ? 'Memuat kalender...' : 'Kalender belum tersedia.' }}</p>
+      <p class="text-sm text-slate-600">{{ calendarLoading() ? 'Memuat kalender...' : 'Kalender belum tersedia.' }}</p>
     }
     @if (calendarError()) { <p role="alert" class="text-sm text-red-600">{{ calendarError() }}</p> }
   </section>
-  <form (ngSubmit)="saveProfile()" class="space-y-4">@if (error()) {<p role="alert" class="text-sm text-red-600">{{ error() }}</p>}<p class="text-sm text-slate-500">Pengaturan ini hanya untuk {{ selectedName }}, berlaku mulai {{ month }}. Gaji bulanan memakai nominal penuh sebelum potongan. Perubahan periode lama mengubah perhitungan periode tersebut sampai versi gaji berikutnya.</p><div><label class="label" for="salary-type">Jenis gaji</label><select id="salary-type" name="salaryType" class="input" [(ngModel)]="profile.salaryType"><option value="MONTHLY">Bulanan</option><option value="DAILY">Harian</option></select></div><div><label class="label" for="employee-amount">{{ profile.salaryType === 'DAILY' ? 'Gaji per hari' : 'Gaji per bulan' }} (Rp)</label><input id="employee-amount" class="input" type="number" name="amount" min="0" max="1000000000" step="1" required [(ngModel)]="profile.amount" /></div><div><label class="label" for="absence-start">Mulai hitung hari tanpa absen</label><input id="absence-start" type="date" name="absenceTrackingFrom" class="input" required [(ngModel)]="profile.absenceTrackingFrom" /><p class="mt-1 text-xs text-slate-500">Mulai tanggal ini, hari tanpa absen dihitung sebagai libur setelah batas checkout otomatis. Hari sebelumnya tidak dihitung otomatis. Tanggal ini tidak mengurangi nominal gaji bulanan.</p></div><div><label class="label" for="max-leave">Jatah libur karyawan ini per bulan (hari)</label><input id="max-leave" type="number" name="maxLeave" class="input" min="0" max="31" step="1" required [(ngModel)]="profile.maxLeave" /></div>
+  <form (ngSubmit)="saveProfile()" class="space-y-4">@if (error()) {<p role="alert" class="text-sm text-red-600">{{ error() }}</p>}<div><label class="label" for="salary-type">Jenis gaji</label><select id="salary-type" name="salaryType" class="input" [(ngModel)]="profile.salaryType"><option value="MONTHLY">Bulanan</option><option value="DAILY">Harian</option></select></div><div><label class="label" for="employee-amount">{{ profile.salaryType === 'DAILY' ? 'Gaji per hari' : 'Gaji per bulan' }} (Rp)</label><input id="employee-amount" class="input" type="number" name="amount" min="0" max="1000000000" step="1" required [(ngModel)]="profile.amount" /></div><div><label class="label" for="absence-start">Mulai hitung hari tanpa absen</label><input id="absence-start" type="date" name="absenceTrackingFrom" class="input" required [(ngModel)]="profile.absenceTrackingFrom" /><p class="mt-1 text-xs text-slate-500">Mulai tanggal ini, hari tanpa absen dihitung sebagai libur setelah batas checkout otomatis. Hari sebelumnya tidak dihitung otomatis. Tanggal ini tidak mengurangi nominal gaji bulanan.</p></div><div><label class="label" for="max-leave">Jatah libur karyawan ini per bulan (hari)</label><input id="max-leave" type="number" name="maxLeave" class="input" min="0" max="31" step="1" required [(ngModel)]="profile.maxLeave" /></div>
     @if (profile.salaryType === 'MONTHLY') {<label class="flex items-center gap-2"><input type="checkbox" name="excessLeaveCut" [(ngModel)]="profile.excessLeaveCut" /> Potong jika melewati jatah libur</label>@if (profile.excessLeaveCut) {<div><label class="label" for="excess-amount">Potongan per hari kelebihan libur (Rp)</label><input id="excess-amount" class="input" type="number" name="excessLeaveAmount" min="0" max="1000000000" required [(ngModel)]="profile.excessLeaveAmount" /></div>}}
     <label class="flex items-center gap-2"><input type="checkbox" name="lateCut" [(ngModel)]="profile.lateCut" /> Potong jika terlambat masuk</label>@if (profile.lateCut) {<div><label class="label" for="late-amount">Potongan setiap terlambat (Rp)</label><input id="late-amount" class="input" type="number" name="lateAmount" min="0" max="1000000000" required [(ngModel)]="profile.lateAmount" /></div>}
     @if (profile.salaryType === 'MONTHLY') {<label class="flex items-center gap-2"><input type="checkbox" name="earlyCut" [(ngModel)]="profile.earlyCut" /> Potong jika pulang lebih awal</label>@if (profile.earlyCut) {<div><label class="label" for="early-amount">Potongan setiap pulang awal (Rp)</label><input id="early-amount" class="input" type="number" name="earlyAmount" min="0" max="1000000000" required [(ngModel)]="profile.earlyAmount" /></div>}} @else {<p class="text-sm text-slate-500">Tidak masuk = tidak dibayar. Pulang awal dipotong proporsional: gaji harian dikalikan menit pulang lebih awal / durasi jadwal kerja.</p>}

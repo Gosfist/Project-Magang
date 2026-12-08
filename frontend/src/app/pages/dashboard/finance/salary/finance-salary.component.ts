@@ -15,6 +15,7 @@ export class FinanceSalaryComponent implements OnInit {
   private api = inject(ApiService);
   private confirmation = inject(ConfirmationService);
   private request = 0;
+  private calendarRequest = 0;
   loading = signal(true); loaded = signal(false); saving = signal(false); error = signal(''); message = signal('');
   rates = { psb: 0, sales: 0 };
   tab = signal('employees');
@@ -27,6 +28,9 @@ export class FinanceSalaryComponent implements OnInit {
   policy: AttendancePolicy = { checkInStart: '08:00', lateAfter: '08:15', checkOutTime: '17:00', autoCheckoutTime: '17:15' };
   profileOpen = signal(false);
   selectedDate = signal('');
+  calendarMonth = this.month;
+  calendarDays = signal<AttendanceDay[]>([]);
+  calendarLoading = signal(false);
   calendarError = signal('');
   readonly weekdays = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
   selectedName = '';
@@ -51,8 +55,41 @@ export class FinanceSalaryComponent implements OnInit {
     if (!this.loaded() || this.saving()) return;
     this.mutate('/finance/salary', this.rates, true);
   }
-  edit(row: PayrollRow) { this.selectedName = row.user.name; this.profile = { ...this.blankProfile(row.user.id), ...(row.profile ?? {}), userId: row.user.id, effectiveFrom: this.month + '-01' }; this.profile.absenceTrackingFrom = this.profile.absenceTrackingFrom.slice(0, 10); this.selectAttendance(''); this.profileOpen.set(true); }
-  calendar() { return this.report()?.data.find(row => row.user.id === this.profile.userId)?.calendar ?? []; }
+  edit(row: PayrollRow) {
+    this.selectedName = row.user.name;
+    this.profile = { ...this.blankProfile(row.user.id), ...(row.profile ?? {}), userId: row.user.id, effectiveFrom: this.month + '-01' };
+    this.profile.absenceTrackingFrom = this.profile.absenceTrackingFrom.slice(0, 10);
+    this.calendarRequest++;
+    this.calendarMonth = this.month;
+    this.calendarDays.set(row.calendar ?? []);
+    this.calendarLoading.set(false);
+    this.selectAttendance('');
+    this.profileOpen.set(true);
+  }
+  changeCalendarMonth(month: string) {
+    if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month) || month === this.calendarMonth || this.saving()) return;
+    this.calendarMonth = month;
+    this.selectAttendance('');
+    this.loadCalendar();
+  }
+  private loadCalendar() {
+    const request = ++this.calendarRequest;
+    const userId = this.profile.userId;
+    this.calendarDays.set([]);
+    this.calendarLoading.set(true);
+    this.api.get<PayrollReport>('/finance/payroll?month=' + encodeURIComponent(this.calendarMonth)).subscribe({
+      next: report => {
+        if (request !== this.calendarRequest) return;
+        this.calendarDays.set(report.data.find(row => row.user.id === userId)?.calendar ?? []);
+        this.calendarLoading.set(false);
+      },
+      error: error => {
+        if (request !== this.calendarRequest) return;
+        this.calendarError.set(error.message);
+        this.calendarLoading.set(false);
+      },
+    });
+  }
   calendarOffset(date: string) {
     return this.weekdays.slice(0, (new Date(date + 'T00:00:00Z').getUTCDay() + 6) % 7);
   }
@@ -70,7 +107,12 @@ export class FinanceSalaryComponent implements OnInit {
     this.api.patch<{ message: string }>('/finance/payroll/attendance', {
       userId: this.profile.userId, date: day.date, status,
     }).subscribe({
-      next: result => { this.saving.set(false); this.message.set(result.message); this.load(); },
+      next: result => {
+        this.saving.set(false);
+        this.message.set(result.message);
+        this.loadCalendar();
+        if (day.date.slice(0, 7) === this.month) this.load();
+      },
       error: error => { this.saving.set(false); this.calendarError.set(error.message); },
     });
   }
