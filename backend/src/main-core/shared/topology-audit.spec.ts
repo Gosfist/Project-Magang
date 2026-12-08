@@ -21,6 +21,16 @@ function setup() {
 }
 
 describe('Topology audit regressions', () => {
+  it('reads only session fields for requested customer IDs and excludes stopped subscriptions', async () => {
+    const { service, db } = setup();
+    db.pppoeAccount.findMany.mockResolvedValue([{ id: 11n, username: 'online', routerNasId: 1 }]);
+    await expect(service.traceSessions('11,11,12')).resolves.toEqual({ data: [{ id: '11', online: true, uptime: '3700s' }] });
+    expect(db.pppoeAccount.findMany).toHaveBeenCalledWith({
+      where: { id: { in: [11n, 12n] }, terminatedAt: null, terminations: { none: { status: { in: ['PENDING', 'COMPLETED'] } } } },
+      select: { id: true, username: true, routerNasId: true },
+    });
+    await expect(service.traceSessions('11,x')).rejects.toThrow('ID pelanggan');
+  });
   it('includes customers at the selected point and downstream only, with service status and session uptime', async () => {
     const { service, db, nodes } = setup();
     nodes.push({ ...nodes[2], id: 3n, parentId: 10n });

@@ -69,7 +69,14 @@
                 "
               >{{ node.namaTitik }}</span>
               @if (!last) {
-                <svg lucideArrowRight [size]="17" class="text-slate-400"></svg>
+                @let distance = path[$index + 1].jarakKabel;
+                <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
+                  <svg lucideArrowRight [size]="17" class="text-slate-400" aria-hidden="true"></svg>
+                  <span class="whitespace-nowrap text-xs tabular-nums text-slate-600"
+                    [attr.aria-label]="distance == null ? 'Jarak kabel belum diisi' : 'Jarak kabel ' + distance + ' meter'">
+                    {{ distance == null ? '—' : distance + 'm' }}
+                  </span>
+                </span>
               }
             }
           </div>

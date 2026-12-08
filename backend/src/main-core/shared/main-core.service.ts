@@ -183,6 +183,24 @@ export class MainCoreService {
     return serialize({ selectedNode: this.present(selected), paths, traceNodeCount: uniqueCount, customers });
   }
 
+  async traceSessions(ids: string) {
+    if (typeof ids !== 'string' || !/^[1-9]\d{0,19}(?:,[1-9]\d{0,19}){0,199}$/.test(ids)) {
+      throw new BadRequestException('Daftar ID pelanggan tidak valid.');
+    }
+    const accountIds = [...new Set(ids.split(','))].map(BigInt);
+    if (accountIds.some(id => id > 18446744073709551615n)) throw new BadRequestException('ID pelanggan tidak valid.');
+    const accounts = await this.prisma.pppoeAccount.findMany({
+      where: { id: { in: accountIds }, terminatedAt: null, terminations: { none: { status: { in: ['PENDING', 'COMPLETED'] } } } },
+      select: { id: true, username: true, routerNasId: true },
+    });
+    const presence = await this.network.accountPresence(accounts);
+    return { data: accounts.map(account => ({
+      id: String(account.id),
+      online: presence.states.get(account.username) ?? null,
+      uptime: presence.uptimes.get(account.username) ?? null,
+    })) };
+  }
+
   private pathsToLeaves(node: MainCore, children: Map<string, MainCore[]>, seen: Set<string>): MainCore[][] {
     const id = node.id.toString();
     if (seen.has(id)) return [];

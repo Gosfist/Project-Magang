@@ -14,4 +14,9 @@ export class TraceJalurController {
   trace(@Query('category') category: string, @Query('nodeId') nodeId: string) {
     return this.mainCore.trace(category, nodeId);
   }
+
+  @Get('sessions')
+  sessions(@Query('ids') ids = '') {
+    return this.mainCore.traceSessions(ids);
+  }
 }
