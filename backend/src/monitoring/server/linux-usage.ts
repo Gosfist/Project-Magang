@@ -19,8 +19,10 @@ export function parseLinuxMemory(meminfo: string) {
   const free = fields.get('MemFree');
   if (!total || free === undefined || free > total) return null;
 
-  // Match the Linux memory meter in htop 3.3.
   const unused = free + (fields.get('Buffers') ?? 0) + (fields.get('Cached') ?? 0)
     + (fields.get('SReclaimable') ?? 0);
-  return { total: total * 1024, used: (total - (unused <= total ? unused : free)) * 1024 };
+  const used = total - (unused <= total ? unused : free);
+  // The htop 3.3 memory bar includes shared memory in its displayed total.
+  const displayedUsed = Math.min(total, used + (fields.get('Shmem') ?? 0));
+  return { total: total * 1024, used: displayedUsed * 1024 };
 }
