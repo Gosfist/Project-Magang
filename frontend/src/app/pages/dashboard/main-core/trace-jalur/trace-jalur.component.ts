@@ -6,7 +6,7 @@ import { ToastComponent } from '../../../../shared/components/toast/toast.compon
 import { MainCoreNode } from '../../../../shared/models/types';
 
 type TraceOption = { id: string; namaTitik: string; tipeTitik: string };
-type TraceCustomer = { id: string; customerNumber: string; customerName: string; status: 'Aktif' | 'Isolir'; uptime: string | null };
+type TraceCustomer = { id: string; customerNumber: string; customerName: string; status: 'Aktif' | 'Isolir'; online: boolean | null; uptime: string | null };
 type TraceResult = {
   selectedNode: MainCoreNode;
   paths: MainCoreNode[][];
@@ -66,7 +66,7 @@ export class TraceJalurComponent implements OnInit {
     const seconds = Number(uptime.slice(0, -1));
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor(seconds % 3600 / 60);
-    return [hours ? `${hours} jam` : '', minutes ? `${minutes} menit` : '', `${seconds % 60} detik`].filter(Boolean).join(' ');
+    return [hours ? `${hours}j` : '', minutes ? `${minutes}m` : '', `${seconds % 60}d`].filter(Boolean).join(' ');
   }
 
   private clearResult(): void {

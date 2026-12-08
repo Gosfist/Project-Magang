@@ -25,8 +25,9 @@ describe('trace location search', () => {
     const get = jasmine.createSpy('get').and.callFake((url: string) => of(url.endsWith('/options')
       ? { data: [node] }
       : { selectedNode: node, paths: [[node]], traceNodeCount: 1, customers: [
-          { id: '4', customerNumber: '000004', customerName: 'Pelanggan Utara', status: 'Aktif', uptime: '3700s' },
-          { id: '5', customerNumber: '000005', customerName: 'Pelanggan Timur', status: 'Isolir', uptime: null },
+          { id: '4', customerNumber: '000004', customerName: 'Pelanggan Utara', status: 'Aktif', online: true, uptime: '5996s' },
+          { id: '5', customerNumber: '000005', customerName: 'Pelanggan Timur', status: 'Isolir', online: false, uptime: null },
+          { id: '6', customerNumber: '000006', customerName: 'Pelanggan Barat', status: 'Aktif', online: null, uptime: null },
         ] }));
     TestBed.configureTestingModule({ imports: [TraceJalurComponent], providers: [{ provide: ApiService, useValue: { get } }] });
     const fixture = TestBed.createComponent(TraceJalurComponent);
@@ -40,8 +41,10 @@ describe('trace location search', () => {
     const table: HTMLElement = fixture.nativeElement.querySelector('table');
     expect(table.textContent).toContain('000004');
     expect(table.textContent).toContain('Pelanggan Utara');
-    expect(table.textContent).toContain('1 jam 1 menit 40 detik');
+    expect(table.textContent).toContain('1j 39m 56d');
     expect(table.textContent).toContain('Isolir');
+    expect(Array.from(table.querySelectorAll('th'), th => th.textContent?.trim()).slice(-3)).toEqual(['Status', 'Sesi', 'Uptime']);
+    expect(Array.from(table.querySelectorAll('tbody td:nth-child(5)'), td => td.textContent?.trim())).toEqual(['Online', 'Offline', 'Belum diketahui']);
     expect(table.textContent).toContain('—');
   });
 });

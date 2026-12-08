@@ -85,7 +85,7 @@
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th scope="col">No.</th><th scope="col">ID Pelanggan</th><th scope="col">Nama Pelanggan</th><th scope="col">Status</th><th scope="col">Uptime</th></tr>
+              <tr><th scope="col">No.</th><th scope="col">ID Pelanggan</th><th scope="col">Nama Pelanggan</th><th scope="col">Status</th><th scope="col">Sesi</th><th scope="col">Uptime</th></tr>
             </thead>
             <tbody>
               @for (customer of customers; track customer.id; let i = $index) {
@@ -94,10 +94,15 @@
                   <td>{{ customer.customerNumber }}</td>
                   <td>{{ customer.customerName }}</td>
                   <td><span class="rounded-full" [class]="customer.status === 'Aktif' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'">{{ customer.status }}</span></td>
+                  <td>
+                    <span class="rounded-full" [class]="customer.online === true ? 'bg-emerald-100 text-emerald-800' : customer.online === false ? 'bg-red-100 text-red-800' : 'bg-slate-100 text-slate-600'">
+                      {{ customer.online === true ? 'Online' : customer.online === false ? 'Offline' : 'Belum diketahui' }}
+                    </span>
+                  </td>
                   <td>{{ uptimeDisplay(customer.uptime) }}</td>
                 </tr>
               } @empty {
-                <tr><td colspan="5" class="text-center text-slate-600">Belum ada pelanggan aktif atau isolir pada jalur ini.</td></tr>
+                <tr><td colspan="6" class="text-center text-slate-600">Belum ada pelanggan aktif atau isolir pada jalur ini.</td></tr>
               }
             </tbody>
           </table>

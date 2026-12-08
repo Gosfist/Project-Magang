@@ -177,6 +177,7 @@ export class MainCoreService {
       customerNumber: account.customerNumber.toString().padStart(6, '0'),
       customerName: account.customerName,
       status: accountServiceStatus(account),
+      online: presence.states.get(account.username) ?? null,
       uptime: presence.uptimes.get(account.username) ?? null,
     }));
     return serialize({ selectedNode: this.present(selected), paths, traceNodeCount: uniqueCount, customers });

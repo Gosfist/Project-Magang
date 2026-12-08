@@ -16,7 +16,7 @@ function setup() {
     },
     pppoeAccount: { findFirst: vi.fn().mockResolvedValue(null), findMany: vi.fn().mockResolvedValue([]) },
   };
-  const network = { accountPresence: vi.fn().mockResolvedValue({ uptimes: new Map([['online', '3700s']]) }) };
+  const network = { accountPresence: vi.fn().mockResolvedValue({ states: new Map([['online', true], ['offline', false]]), uptimes: new Map([['online', '3700s']]) }) };
   return { service: new MainCoreService({ ...db, $transaction: (fn: any) => fn(db) } as any, network as any), db, nodes };
 }
 
@@ -37,8 +37,8 @@ describe('Topology audit regressions', () => {
       where: { odp: { in: ['1', '2'] }, terminatedAt: null, terminations: { none: { status: { in: ['PENDING', 'COMPLETED'] } } } },
     }));
     expect(result.customers).toEqual([
-      { id: '11', customerNumber: '000004', customerName: 'Pelanggan ODC', status: 'Aktif', uptime: '3700s' },
-      { id: '12', customerNumber: '000005', customerName: 'Pelanggan ODP', status: 'Isolir', uptime: null },
+      { id: '11', customerNumber: '000004', customerName: 'Pelanggan ODC', status: 'Aktif', online: true, uptime: '3700s' },
+      { id: '12', customerNumber: '000005', customerName: 'Pelanggan ODP', status: 'Isolir', online: false, uptime: null },
     ]);
     expect((await service.trace('odp', '2')).customers.map(row => row.customerNumber)).toEqual(['000005']);
     expect((await service.trace('server', '10')).customers.map(row => row.customerNumber)).toEqual(['000004', '000005', '000006']);
