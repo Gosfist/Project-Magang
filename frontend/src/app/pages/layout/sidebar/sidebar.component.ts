@@ -139,6 +139,7 @@ export class SidebarComponent implements OnInit {
     ['Template Pesan', '/dashboard/bot-whatsapp/template'],
     ['Log Notifikasi', '/dashboard/bot-whatsapp/logs']
   ];
+  readonly financeSummaryPath = '/dashboard/finance/ringkasan';
   readonly financeLinks = [
     ['Gaji', '/dashboard/finance/gaji'],
     ['Tagihan', '/dashboard/finance/tagihan'],
@@ -179,7 +180,9 @@ export class SidebarComponent implements OnInit {
     if (path.startsWith('/dashboard/monitoring/')) this.monitoringOpen.set(true);
     if (path.startsWith('/dashboard/bot-whatsapp/')) this.botWaOpen.set(true);
     for (const group of this.roleGroups) {
-      if (group.links.some(link => link[1] === path) || (group.role === 'kolektor' && path === '/dashboard/area')) {
+      if (group.links.some(link => link[1] === path)
+        || (group.role === 'finance' && path === this.financeSummaryPath)
+        || (group.role === 'kolektor' && path === '/dashboard/area')) {
         this.roleMenuState.update(state => ({ ...state, [group.role]: true }));
       }
     }
